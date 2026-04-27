@@ -1,0 +1,66 @@
+// Single source of truth for the in-progress trip + per-leg shortlists +
+// generated itineraries. Zustand keeps this dead simple; no persistence
+// in MVP — refresh the app and you start over.
+
+import { create } from 'zustand';
+import type { Trip, TripLeg, ModeBlend, GroupType, Itinerary } from './types';
+
+interface VoyaState {
+  trip: Trip | null;
+  itineraries: Record<string, Itinerary>; // legId -> itinerary
+
+  startTrip: (input: {
+    name: string;
+    mode: ModeBlend;
+    groupType: GroupType;
+    groupSize: number;
+    legs: Array<{ destination: string; country: string; startDate: string; endDate: string }>;
+  }) => void;
+
+  toggleShortlist: (legId: string, placeId: string) => void;
+  isShortlisted: (legId: string, placeId: string) => boolean;
+  setItinerary: (legId: string, itinerary: Itinerary) => void;
+  reset: () => void;
+}
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+export const useStore = create<VoyaState>((set, get) => ({
+  trip: null,
+  itineraries: {},
+
+  startTrip: ({ name, mode, groupType, groupSize, legs }) => {
+    const trip: Trip = {
+      id: uid(),
+      name,
+      mode,
+      groupType,
+      groupSize,
+      legs: legs.map(l => ({ ...l, id: uid(), shortlistIds: [] })),
+      createdAt: new Date().toISOString(),
+    };
+    set({ trip, itineraries: {} });
+  },
+
+  toggleShortlist: (legId, placeId) => {
+    const trip = get().trip;
+    if (!trip) return;
+    const legs: TripLeg[] = trip.legs.map(l => {
+      if (l.id !== legId) return l;
+      const has = l.shortlistIds.includes(placeId);
+      return { ...l, shortlistIds: has ? l.shortlistIds.filter(p => p !== placeId) : [...l.shortlistIds, placeId] };
+    });
+    set({ trip: { ...trip, legs } });
+  },
+
+  isShortlisted: (legId, placeId) => {
+    const leg = get().trip?.legs.find(l => l.id === legId);
+    return leg ? leg.shortlistIds.includes(placeId) : false;
+  },
+
+  setItinerary: (legId, itinerary) => {
+    set(s => ({ itineraries: { ...s.itineraries, [legId]: itinerary } }));
+  },
+
+  reset: () => set({ trip: null, itineraries: {} }),
+}));

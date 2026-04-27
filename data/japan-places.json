@@ -1,0 +1,245 @@
+[
+  {
+    "id": "tk-yanaka",
+    "name": "Yanaka Ginza",
+    "city": "Tokyo",
+    "country": "Japan",
+    "neighbourhood": "Yanaka",
+    "category": "culture",
+    "modes": ["unwind", "explore", "family"],
+    "editorialBlurb": "A 170-metre shotengai in northeast Tokyo that escaped both the 1923 earthquake and the war, which is most of why it still feels like the 1950s. The cat-themed everything is winking, but the croquettes from Niku no Suzuki are real — get one, eat it standing on the Yuyake Dandan stairs at the western end. Best at golden hour.",
+    "caveat": "Avoid weekends if you don't like crowds; Mondays many shops close.",
+    "bestTime": "Late afternoon, golden hour",
+    "approxDurationMin": 90,
+    "lat": 35.7274,
+    "lng": 139.7677,
+    "realTalk": [
+      { "field": "best_time", "content": "4–5pm on a weekday. Light is right, locals start their dinner shopping.", "attribution": "Tokyo resident, 2025" },
+      { "field": "what_to_order", "content": "Croquette from Niku no Suzuki, ¥250. Eat it on the stairs.", "attribution": "Tokyo resident, 2025" },
+      { "field": "skip_if", "content": "You came for sushi temples and Michelin counters." }
+    ]
+  },
+  {
+    "id": "tk-teamlab",
+    "name": "teamLab Borderless",
+    "city": "Tokyo",
+    "country": "Japan",
+    "neighbourhood": "Azabudai Hills",
+    "category": "culture",
+    "modes": ["explore", "social", "family"],
+    "editorialBlurb": "The reopened Borderless installation moved to Azabudai Hills in 2024 — a digital art labyrinth where rooms have no maps and the works follow you between them. Two hours minimum, three to do it right. Wear comfortable shoes; some rooms ask you to remove them.",
+    "caveat": "Buy timed tickets two weeks ahead. No re-entry once you leave.",
+    "bestTime": "Weekday morning slot",
+    "approxDurationMin": 180,
+    "lat": 35.6655,
+    "lng": 139.7423,
+    "realTalk": [
+      { "field": "one_tip", "content": "Wear dark clothes — light walls reflect everything onto you in photos.", "attribution": "First-timer, 2024" },
+      { "field": "skip_if", "content": "You hate crowds and queues even in the dark." }
+    ]
+  },
+  {
+    "id": "tk-komagata",
+    "name": "Komagata Dozeu",
+    "city": "Tokyo",
+    "country": "Japan",
+    "neighbourhood": "Asakusa",
+    "category": "food",
+    "modes": ["explore", "luxe", "unwind"],
+    "editorialBlurb": "Same family, same restaurant since 1801, serving dojō (loach) in iron pans you cook at the table. You sit on tatami, knees folded, and a small fish stew arrives that has not changed since the Edo era. The English explanation comes; relax.",
+    "caveat": "Loach is an acquired texture. Yanagawa-nabe (with egg) is the friendlier entry.",
+    "attribution": "Founded 1801",
+    "bestTime": "Lunch, before the line",
+    "approxDurationMin": 75,
+    "lat": 35.7095,
+    "lng": 139.7903,
+    "realTalk": [
+      { "field": "what_to_order", "content": "Yanagawa-nabe if it's your first dojō. Komagata Dozeu Nabe if you're committed." },
+      { "field": "best_time", "content": "Open 11. Be there at 11:15." }
+    ]
+  },
+  {
+    "id": "tk-daikanyama",
+    "name": "Daikanyama T-Site",
+    "city": "Tokyo",
+    "country": "Japan",
+    "neighbourhood": "Daikanyama",
+    "category": "shopping",
+    "modes": ["unwind", "luxe", "explore"],
+    "editorialBlurb": "Three pavilions of bookshop, Anjin lounge upstairs, magazine archive that runs to 1960s back issues. Architects make pilgrimages here for the Klein Dytham trellis facade. Order coffee, find the photography section, lose 90 minutes without noticing.",
+    "bestTime": "Weekday morning",
+    "approxDurationMin": 90,
+    "lat": 35.6489,
+    "lng": 139.7034,
+    "realTalk": [
+      { "field": "what_locals_do", "content": "Anjin lounge for coffee and a magazine, then walk down to Log Road." }
+    ]
+  },
+  {
+    "id": "tk-goldengai",
+    "name": "Golden Gai",
+    "city": "Tokyo",
+    "country": "Japan",
+    "neighbourhood": "Shinjuku",
+    "category": "nightlife",
+    "modes": ["social", "explore"],
+    "editorialBlurb": "Six narrow alleys of two-storey wooden bars, each seating maybe six people, each themed around what the owner cares about — French film, free jazz, punk records. The Albatross is the easy door for first-timers. Cover charges are real; ask before sitting.",
+    "caveat": "Many bars are members-only or post a no-tourist sign. Respect it — the next door usually says yes.",
+    "bestTime": "10pm onward",
+    "approxDurationMin": 120,
+    "lat": 35.6938,
+    "lng": 139.7044,
+    "realTalk": [
+      { "field": "one_tip", "content": "Cover is usually ¥500–1500. Ask 'cover charge?' before you sit. They will tell you." },
+      { "field": "skip_if", "content": "Loud crowds in tiny rooms isn't your evening." }
+    ]
+  },
+  {
+    "id": "kt-fushimi",
+    "name": "Fushimi Inari Taisha",
+    "city": "Kyoto",
+    "country": "Japan",
+    "neighbourhood": "Fushimi",
+    "category": "culture",
+    "modes": ["explore", "move", "unwind"],
+    "editorialBlurb": "Get here before 7am or accept the disappointment. The thousand torii gates run for four kilometres up Mount Inari — most people turn back at the first viewpoint, twenty minutes in. Keep going. The summit is two hours up and back; the gates thin out, the forest gets loud.",
+    "caveat": "Wear shoes that climb. The path is uneven stone.",
+    "bestTime": "Sunrise to 7am, or after 6pm",
+    "approxDurationMin": 150,
+    "lat": 34.9671,
+    "lng": 135.7727,
+    "realTalk": [
+      { "field": "best_time", "content": "6:30am. You will have whole sections of the gates to yourself." },
+      { "field": "one_tip", "content": "There's no entry fee, no closing time. The mountain is always open." }
+    ]
+  },
+  {
+    "id": "kt-daisenin",
+    "name": "Daisen-in (Daitoku-ji)",
+    "city": "Kyoto",
+    "country": "Japan",
+    "neighbourhood": "Murasakino",
+    "category": "culture",
+    "modes": ["unwind", "luxe"],
+    "editorialBlurb": "A Zen rock garden by Sōami, dry-landscape from 1509, kept exactly as it was. No photography inside, enforced — put the phone away. You sit, you look, you stop having opinions about it. The tea ceremony, when it runs, is included with admission.",
+    "caveat": "Closed irregularly. Check the day before.",
+    "attribution": "Designated National Treasure",
+    "bestTime": "Morning, when the light reaches the garden",
+    "approxDurationMin": 60,
+    "lat": 35.0454,
+    "lng": 135.7445,
+    "realTalk": [
+      { "field": "what_locals_do", "content": "Combine with Kōtō-in next door for the moss garden. Both ¥400." },
+      { "field": "skip_if", "content": "You wanted golden temples and crowds for photos. This is the opposite." }
+    ]
+  },
+  {
+    "id": "kt-nishiki",
+    "name": "Nishiki Market",
+    "city": "Kyoto",
+    "country": "Japan",
+    "neighbourhood": "Nakagyō",
+    "category": "food",
+    "modes": ["explore", "social", "family"],
+    "editorialBlurb": "Four hundred metres of covered market, five centuries of operation, narrow enough that you'll bump shoulders with the people who actually shop here for dinner. Aritsugu's knife shop is at the east end — they sharpen on the spot. Eat as you walk: tako tamago, yuba dashi, chestnut sweets in autumn.",
+    "caveat": "Some stalls now ban eating-while-walking — check the signs.",
+    "bestTime": "10–11am",
+    "approxDurationMin": 90,
+    "lat": 35.0050,
+    "lng": 135.7649,
+    "realTalk": [
+      { "field": "what_to_order", "content": "Tako tamago (octopus stuffed with quail egg). It looks weird. Order it." }
+    ]
+  },
+  {
+    "id": "kt-bibliotic",
+    "name": "Café Bibliotic Hello!",
+    "city": "Kyoto",
+    "country": "Japan",
+    "neighbourhood": "Nijō",
+    "category": "food",
+    "modes": ["unwind", "explore"],
+    "editorialBlurb": "A converted machiya with two storeys of design books and a coffee that's better than it needs to be. Sit upstairs by the window. Bring something to read; the people who come here read.",
+    "bestTime": "Weekday afternoon",
+    "approxDurationMin": 75,
+    "lat": 35.0148,
+    "lng": 135.7626,
+    "realTalk": [
+      { "field": "what_to_order", "content": "Drip coffee and the cheesecake. Skip the food menu." }
+    ]
+  },
+  {
+    "id": "kt-pontocho",
+    "name": "Pontochō Alley",
+    "city": "Kyoto",
+    "country": "Japan",
+    "neighbourhood": "Pontochō",
+    "category": "nightlife",
+    "modes": ["unwind", "social", "luxe"],
+    "editorialBlurb": "Two blocks of riverside lantern-lit walking, a hundred metres wide at most, between Sanjō and Shijō. Spring through autumn the kawadoko platforms come out over the Kamo river. Walk it at dusk — the lanterns just lit, the shamisen drifting from one of the second floors.",
+    "caveat": "Most restaurants here are tourist-priced. Stop at one for a drink; eat elsewhere.",
+    "bestTime": "Dusk to 9pm",
+    "approxDurationMin": 60,
+    "lat": 35.0064,
+    "lng": 135.7711,
+    "realTalk": [
+      { "field": "one_tip", "content": "Walk south to north. End at Sanjō bridge for the better photo light." }
+    ]
+  },
+  {
+    "id": "os-endo",
+    "name": "Endo Sushi",
+    "city": "Osaka",
+    "country": "Japan",
+    "neighbourhood": "Sakurajima (Osaka Central Market)",
+    "category": "food",
+    "modes": ["explore", "luxe", "move"],
+    "editorialBlurb": "In the wholesale market, opens at 5am because the auction does. Five-piece sets, no menu choice, sushi made to your face by someone whose grandfather did it. You go for breakfast. There are five seats and a queue.",
+    "caveat": "Closed Sundays and market holidays. Cash only. Get the second tray.",
+    "attribution": "Operating since 1907",
+    "bestTime": "5–8am",
+    "approxDurationMin": 45,
+    "lat": 34.6809,
+    "lng": 135.4441,
+    "realTalk": [
+      { "field": "one_tip", "content": "Take the metro at 4:45am from Umeda. No taxi will know it." },
+      { "field": "what_to_order", "content": "Both trays. They're ¥1500 each. You will not regret it." }
+    ]
+  },
+  {
+    "id": "os-hozenji",
+    "name": "Hōzenji Yokochō",
+    "city": "Osaka",
+    "country": "Japan",
+    "neighbourhood": "Namba",
+    "category": "nightlife",
+    "modes": ["social", "explore", "unwind"],
+    "editorialBlurb": "A 60-metre stone-paved alley behind Hōzenji temple, lined both sides with bars and small restaurants in old wooden buildings. The moss-covered Fudō Myō-ō statue is at the temple end — locals splash water on it for luck. Start at Bar Hōzenji for a highball; carry on from there.",
+    "caveat": "The 'famous' kani restaurant on Dōtonbori around the corner is for tourists. This alley is the real one.",
+    "bestTime": "After 7pm",
+    "approxDurationMin": 120,
+    "lat": 34.6685,
+    "lng": 135.5022,
+    "realTalk": [
+      { "field": "what_locals_do", "content": "Splash water on the Buddha first. Eat second." }
+    ]
+  },
+  {
+    "id": "os-kuromon",
+    "name": "Kuromon Ichiba Market",
+    "city": "Osaka",
+    "country": "Japan",
+    "neighbourhood": "Nipponbashi",
+    "category": "food",
+    "modes": ["explore", "family", "social"],
+    "editorialBlurb": "Osaka's morning market, six hundred metres of stalls, where local restaurants do their shopping and have done since 1822. Mid-morning is the time — fresh enough, late enough that the grilled-scallop stalls are open. The fugu vendors are real, but the truly good fugu is restaurant-only.",
+    "caveat": "Deeply touristy after 11am. Go by 9.",
+    "bestTime": "9–10:30am",
+    "approxDurationMin": 75,
+    "lat": 34.6660,
+    "lng": 135.5063,
+    "realTalk": [
+      { "field": "what_to_order", "content": "Grilled scallop, ¥500. Eat at the stall." }
+    ]
+  }
+]
