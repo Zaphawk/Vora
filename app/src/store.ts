@@ -14,11 +14,13 @@ interface VoyaState {
     mode: ModeBlend;
     groupType: GroupType;
     groupSize: number;
-    legs: Array<{ destination: string; country: string; startDate: string; endDate: string }>;
+    legs: { destination: string; country: string; startDate: string; endDate: string }[];
   }) => void;
 
   toggleShortlist: (legId: string, placeId: string) => void;
+  setPlaceDecision: (legId: string, placeId: string, decision: 'want' | 'neutral' | 'skip') => void;
   isShortlisted: (legId: string, placeId: string) => boolean;
+  isSkipped: (legId: string, placeId: string) => boolean;
   setItinerary: (legId: string, itinerary: Itinerary) => void;
   reset: () => void;
 }
@@ -36,7 +38,7 @@ export const useStore = create<VoyaState>((set, get) => ({
       mode,
       groupType,
       groupSize,
-      legs: legs.map(l => ({ ...l, id: uid(), shortlistIds: [] })),
+      legs: legs.map(l => ({ ...l, id: uid(), shortlistIds: [], skippedIds: [] })),
       createdAt: new Date().toISOString(),
     };
     set({ trip, itineraries: {} });
@@ -48,7 +50,39 @@ export const useStore = create<VoyaState>((set, get) => ({
     const legs: TripLeg[] = trip.legs.map(l => {
       if (l.id !== legId) return l;
       const has = l.shortlistIds.includes(placeId);
-      return { ...l, shortlistIds: has ? l.shortlistIds.filter(p => p !== placeId) : [...l.shortlistIds, placeId] };
+      return {
+        ...l,
+        shortlistIds: has ? l.shortlistIds.filter(p => p !== placeId) : [...l.shortlistIds, placeId],
+        skippedIds: l.skippedIds.filter(p => p !== placeId),
+      };
+    });
+    set({ trip: { ...trip, legs } });
+  },
+
+  setPlaceDecision: (legId, placeId, decision) => {
+    const trip = get().trip;
+    if (!trip) return;
+    const legs: TripLeg[] = trip.legs.map(l => {
+      if (l.id !== legId) return l;
+      if (decision === 'want') {
+        return {
+          ...l,
+          shortlistIds: l.shortlistIds.includes(placeId) ? l.shortlistIds : [...l.shortlistIds, placeId],
+          skippedIds: l.skippedIds.filter(p => p !== placeId),
+        };
+      }
+      if (decision === 'skip') {
+        return {
+          ...l,
+          shortlistIds: l.shortlistIds.filter(p => p !== placeId),
+          skippedIds: l.skippedIds.includes(placeId) ? l.skippedIds : [...l.skippedIds, placeId],
+        };
+      }
+      return {
+        ...l,
+        shortlistIds: l.shortlistIds.filter(p => p !== placeId),
+        skippedIds: l.skippedIds.filter(p => p !== placeId),
+      };
     });
     set({ trip: { ...trip, legs } });
   },
@@ -56,6 +90,11 @@ export const useStore = create<VoyaState>((set, get) => ({
   isShortlisted: (legId, placeId) => {
     const leg = get().trip?.legs.find(l => l.id === legId);
     return leg ? leg.shortlistIds.includes(placeId) : false;
+  },
+
+  isSkipped: (legId, placeId) => {
+    const leg = get().trip?.legs.find(l => l.id === legId);
+    return leg ? leg.skippedIds.includes(placeId) : false;
   },
 
   setItinerary: (legId, itinerary) => {

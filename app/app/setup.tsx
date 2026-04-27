@@ -1,58 +1,54 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, View, Text, TextInput, Pressable } from 'react-native';
+import { ScrollView, View, Text, Pressable, TextInput } from 'react-native';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Button, Pill } from '../src/components/Button';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button } from '../src/components/Button';
 import { useStore } from '../src/store';
-import { MODE_LABELS, GROUP_LABELS, TripMode, GroupType } from '../src/types';
-import { colors, spacing, type, radii, fonts } from '../src/theme';
+import { colors, spacing, type } from '../src/theme';
+import type { GroupType, TripMode } from '../src/types';
 
-const MODES: TripMode[] = ['unwind', 'explore', 'move', 'luxe', 'social', 'family'];
-const GROUPS: GroupType[] = ['solo', 'couple', 'family', 'friends'];
-const JAPAN_CITIES = ['Tokyo', 'Kyoto', 'Osaka'];
+const MODES: { id: TripMode; label: string; icon: keyof typeof MaterialCommunityIcons.glyphMap }[] = [
+  { id: 'unwind', label: 'Unwind', icon: 'chair-rolling' },
+  { id: 'explore', label: 'Explore', icon: 'meditation' },
+  { id: 'move', label: 'Move', icon: 'shoe-sneaker' },
+  { id: 'luxe', label: 'Luxe', icon: 'diamond-stone' },
+  { id: 'social', label: 'Social', icon: 'account-group-outline' },
+  { id: 'family', label: 'Family', icon: 'human-male-female-child' },
+];
 
-interface LegDraft { destination: string; startDate: string; endDate: string; }
-
-function isoToday(offset = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() + offset);
-  return d.toISOString().slice(0, 10);
-}
+const GROUP_TYPES: { id: GroupType; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'solo', label: 'Solo', icon: 'person-outline' },
+  { id: 'couple', label: 'Couple', icon: 'heart-outline' },
+  { id: 'family', label: 'Family', icon: 'people-outline' },
+  { id: 'friends', label: 'Friends', icon: 'chatbubbles-outline' },
+];
 
 export default function Setup() {
   const router = useRouter();
   const startTrip = useStore(s => s.startTrip);
-
-  const [legs, setLegs] = useState<LegDraft[]>([
-    { destination: 'Tokyo', startDate: isoToday(14), endDate: isoToday(17) },
-  ]);
-  const [groupType, setGroupType] = useState<GroupType>('couple');
+  const [destination, setDestination] = useState('Lisbon');
+  const [country, setCountry] = useState('Portugal');
+  const [startDate, setStartDate] = useState('2025-05-18');
+  const [endDate, setEndDate] = useState('2025-05-25');
   const [groupSize, setGroupSize] = useState(2);
+  const [groupType, setGroupType] = useState<GroupType>('couple');
   const [primary, setPrimary] = useState<TripMode>('explore');
-  const [secondary, setSecondary] = useState<TripMode | undefined>('unwind');
-  const [primaryWeight, setPrimaryWeight] = useState(70);
+  const [secondary, setSecondary] = useState<TripMode>('unwind');
+  const [primaryWeight, setPrimaryWeight] = useState(62);
+  const [draftSaved, setDraftSaved] = useState(false);
 
-  const tripName = useMemo(() => {
-    const cities = legs.map(l => l.destination).filter(Boolean).join(' · ');
-    return cities || 'Japan trip';
-  }, [legs]);
-
-  const canProceed = legs.every(l => l.destination && l.startDate && l.endDate);
-
-  const updateLeg = (i: number, patch: Partial<LegDraft>) =>
-    setLegs(ls => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
-  const addLeg = () => {
-    const last = legs[legs.length - 1];
-    setLegs(ls => [...ls, { destination: '', startDate: last?.endDate || isoToday(0), endDate: '' }]);
-  };
-  const removeLeg = (i: number) => setLegs(ls => ls.filter((_, idx) => idx !== i));
+  const tripName = useMemo(() => destination.trim() || 'New trip', [destination]);
+  const canContinue = destination.trim().length > 0 && country.trim().length > 0 && startDate.trim().length > 0 && endDate.trim().length > 0;
 
   const onStart = () => {
+    if (!canContinue) return;
     startTrip({
       name: tripName,
       mode: { primary, secondary, primaryWeight },
       groupType,
       groupSize,
-      legs: legs.map(l => ({ ...l, country: 'Japan' })),
+      legs: [{ destination: destination.trim(), country: country.trim(), startDate: startDate.trim(), endDate: endDate.trim() }],
     });
     setTimeout(() => {
       const first = useStore.getState().trip?.legs[0];
@@ -61,170 +57,205 @@ export default function Setup() {
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl }}>
-      <Text style={[type.h1, { fontSize: 34, lineHeight: 40, marginBottom: spacing.xs }]}>
-        Let's plan your trip
-      </Text>
-      <Text style={[type.bodySm, { marginBottom: spacing.xl, fontSize: 14, lineHeight: 20 }]}>
-        One destination or several. We'll plan each leg in your trip's voice.
-      </Text>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['bottom']}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xxl }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.lg }}>
+          <Pressable onPress={() => router.back()} hitSlop={12}>
+            <Ionicons name="chevron-back" size={24} color={colors.text} />
+          </Pressable>
+          <Pressable onPress={() => setDraftSaved(true)} hitSlop={12}>
+            <Text style={[type.bodySm, { color: colors.primary, fontWeight: '700' }]}>{draftSaved ? 'Draft Saved' : 'Save Draft'}</Text>
+          </Pressable>
+        </View>
 
-      {/* Legs */}
-      <SectionLabel>DESTINATIONS</SectionLabel>
-      {legs.map((leg, i) => (
-        <View key={i} style={{
-          backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.md,
-          marginBottom: spacing.sm, borderWidth: 1, borderColor: colors.border,
-        }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm }}>
-            <Text style={[type.label, { color: colors.primaryDim }]}>LEG {i + 1}</Text>
-            {legs.length > 1 && (
-              <Pressable onPress={() => removeLeg(i)} hitSlop={10}>
-                <Text style={[type.bodySm, { color: colors.voteSkip }]}>Remove</Text>
-              </Pressable>
-            )}
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: spacing.sm }}>
-            {JAPAN_CITIES.map(c => (
-              <Pill key={c} label={c} active={leg.destination === c} onPress={() => updateLeg(i, { destination: c })} />
-            ))}
+        <Text style={[type.h1, { fontSize: 30, lineHeight: 36, marginBottom: spacing.xl }]}>Let{"'"}s plan your trip</Text>
+
+        <EditableField label="DESTINATION" icon="location-outline" value={destination} onChangeText={setDestination} placeholder="City" />
+        <EditableField label="COUNTRY" icon="flag-outline" value={country} onChangeText={setCountry} placeholder="Country" />
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <EditableField label="START" icon="calendar-outline" value={startDate} onChangeText={setStartDate} placeholder="YYYY-MM-DD" compact />
+          <EditableField label="END" icon="calendar-outline" value={endDate} onChangeText={setEndDate} placeholder="YYYY-MM-DD" compact />
+        </View>
+
+        <Text style={[type.label, { marginBottom: spacing.xs }]}>GROUP SIZE</Text>
+        <View style={fieldBox}>
+          <Ionicons name="person-outline" size={18} color={colors.textMuted} />
+          <Text style={[type.body, { flex: 1 }]}>{groupSize} {groupSize === 1 ? 'Adult' : 'Adults'}</Text>
+          <Pressable onPress={() => setGroupSize(Math.max(1, groupSize - 1))} style={stepButton}>
+            <Ionicons name="remove" size={18} color={colors.text} />
+          </Pressable>
+          <Pressable onPress={() => setGroupSize(groupSize + 1)} style={stepButton}>
+            <Ionicons name="add" size={18} color={colors.text} />
+          </Pressable>
+        </View>
+
+        <Text style={[type.label, { marginBottom: spacing.xs }]}>GROUP TYPE</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md }}>
+          {GROUP_TYPES.map(group => (
+            <Pressable
+              key={group.id}
+              onPress={() => setGroupType(group.id)}
+              style={({ pressed }) => ({
+                flexBasis: '47.5%',
+                flexGrow: 1,
+                height: 48,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: groupType === group.id ? colors.primary : colors.border,
+                backgroundColor: groupType === group.id ? colors.primary : colors.surface,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: spacing.sm,
+                opacity: pressed ? 0.82 : 1,
+              })}
+            >
+              <Ionicons name={group.icon} size={17} color={groupType === group.id ? colors.surface : colors.primary} />
+              <Text style={[type.bodySm, { color: groupType === group.id ? colors.surface : colors.text, fontWeight: '800' }]}>{group.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Text style={[type.label, { marginTop: spacing.md }]}>TRIP MODE</Text>
+        <Text style={[type.bodySm, { marginTop: 3, marginBottom: spacing.sm }]}>Blend two editable modes to shape your trip.</Text>
+        <ModeGrid selected={primary} onSelect={setPrimary} />
+
+        <Text style={[type.label, { marginTop: spacing.lg, marginBottom: spacing.xs }]}>SECONDARY MODE</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md }}>
+          {MODES.filter(mode => mode.id !== primary).map(mode => (
+            <Pressable
+              key={mode.id}
+              onPress={() => setSecondary(mode.id)}
+              style={{
+                paddingVertical: 9,
+                paddingHorizontal: 12,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: secondary === mode.id ? colors.primary : colors.border,
+                backgroundColor: secondary === mode.id ? colors.greenSoft : colors.surface,
+              }}
+            >
+              <Text style={[type.bodySm, { color: colors.text, fontWeight: '800' }]}>{mode.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <View style={[fieldBox, { marginTop: spacing.xs }]}>
+          <Text style={[type.bodySm, { color: colors.text, fontWeight: '800' }]}>{labelFor(primary)}</Text>
+          <Text style={[type.body, { color: colors.textMuted }]}>+</Text>
+          <Text style={[type.bodySm, { flex: 1, color: colors.text, fontWeight: '800' }]}>{labelFor(secondary)}</Text>
+          <Text style={[type.bodySm, { color: colors.primary, fontWeight: '800' }]}>{primaryWeight}%</Text>
+        </View>
+
+        <View style={{ marginTop: spacing.md, marginBottom: spacing.xxl }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.xs }}>
+            <Text style={[type.bodySm, { fontSize: 11 }]}>More {labelFor(primary)}</Text>
+            <Text style={[type.bodySm, { fontSize: 11 }]}>More {labelFor(secondary)}</Text>
           </View>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <DateInput value={leg.startDate} onChange={v => updateLeg(i, { startDate: v })} placeholder="Start" />
-            <DateInput value={leg.endDate} onChange={v => updateLeg(i, { endDate: v })} placeholder="End" />
-          </View>
-        </View>
-      ))}
-      <Pressable onPress={addLeg} style={{ paddingVertical: 10, marginBottom: spacing.lg }}>
-        <Text style={[type.body, { color: colors.primary, fontWeight: '600' }]}>+ Add another destination</Text>
-      </Pressable>
-
-      {/* Group — icon grid */}
-      <SectionLabel>TRAVELLING AS</SectionLabel>
-      <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
-        {GROUPS.map(g => (
-          <IconCard
-            key={g}
-            icon={GROUP_LABELS[g].icon}
-            label={GROUP_LABELS[g].title}
-            active={groupType === g}
-            onPress={() => setGroupType(g)}
-          />
-        ))}
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.lg }}>
-        <Text style={type.bodySm}>Group size</Text>
-        <Pressable onPress={() => setGroupSize(Math.max(1, groupSize - 1))} style={stepperStyle}><Text style={type.body}>−</Text></Pressable>
-        <Text style={[type.body, { minWidth: 24, textAlign: 'center', fontWeight: '600' }]}>{groupSize}</Text>
-        <Pressable onPress={() => setGroupSize(groupSize + 1)} style={stepperStyle}><Text style={type.body}>+</Text></Pressable>
-      </View>
-
-      {/* Trip mode — 2x3 icon grid */}
-      <SectionLabel>TRIP MODE</SectionLabel>
-      <Text style={[type.bodySm, { marginBottom: spacing.sm, fontSize: 13 }]}>
-        Primary tone — every itinerary day will lean this way.
-      </Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md }}>
-        {MODES.map(m => (
-          <IconCard
-            key={m}
-            icon={MODE_LABELS[m].icon}
-            label={MODE_LABELS[m].title}
-            sub={MODE_LABELS[m].sub}
-            active={primary === m}
-            onPress={() => setPrimary(m)}
-            wide
-          />
-        ))}
-      </View>
-
-      <Text style={[type.bodySm, { marginBottom: spacing.sm, fontSize: 13 }]}>Add a secondary mode (optional)</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: spacing.md }}>
-        <Pill label="None" active={!secondary} onPress={() => setSecondary(undefined)} />
-        {MODES.filter(m => m !== primary).map(m => (
-          <Pill key={m} label={`${MODE_LABELS[m].icon}  ${MODE_LABELS[m].title}`} active={secondary === m} onPress={() => setSecondary(m)} />
-        ))}
-      </View>
-
-      {secondary && (
-        <View style={{ marginBottom: spacing.md }}>
-          <Text style={[type.bodySm, { marginBottom: spacing.xs }]}>
-            Lean: <Text style={{ color: colors.primary, fontWeight: '600' }}>{primaryWeight}% {MODE_LABELS[primary].title}</Text>
-            {' / '}{100 - primaryWeight}% {MODE_LABELS[secondary].title}
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
-            {[40, 50, 60, 70, 80].map(w => (
-              <Pill key={w} label={`${w}%`} active={primaryWeight === w} onPress={() => setPrimaryWeight(w)} />
+            {[40, 50, 62, 70, 80].map(weight => (
+              <Pressable
+                key={weight}
+                onPress={() => setPrimaryWeight(weight)}
+                style={{
+                  flex: 1,
+                  height: 36,
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  borderColor: primaryWeight === weight ? colors.primary : colors.border,
+                  backgroundColor: primaryWeight === weight ? colors.primary : colors.surface,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={[type.bodySm, { color: primaryWeight === weight ? colors.surface : colors.text, fontWeight: '800' }]}>{weight}</Text>
+              </Pressable>
             ))}
           </View>
         </View>
-      )}
 
-      <Button label="Start discovering  →" onPress={onStart} disabled={!canProceed} style={{ marginTop: spacing.lg }} />
-    </ScrollView>
+        <Button label="Continue" onPress={onStart} disabled={!canContinue} style={{ height: 58, justifyContent: 'center', borderRadius: 8 }} />
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
-function SectionLabel({ children }: { children: string }) {
-  return <Text style={[type.label, { marginBottom: spacing.sm, color: colors.accent }]}>{children}</Text>;
-}
-
-function IconCard({ icon, label, sub, active, onPress, wide }: {
-  icon: string; label: string; sub?: string; active?: boolean; onPress: () => void; wide?: boolean;
+function EditableField({ label, icon, value, onChangeText, placeholder, compact }: {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  value: string;
+  onChangeText: (value: string) => void;
+  placeholder: string;
+  compact?: boolean;
 }) {
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flexBasis: wide ? '31%' : '23%',
-        flexGrow: 1,
-        backgroundColor: active ? colors.primary : colors.surface,
-        borderRadius: radii.md,
-        borderWidth: 1,
-        borderColor: active ? colors.primary : colors.border,
-        padding: spacing.md,
-        alignItems: 'center',
-        opacity: pressed ? 0.85 : 1,
-      })}
-    >
-      <Text style={{ fontSize: 22, color: active ? colors.surface : colors.primary, marginBottom: 6 }}>{icon}</Text>
-      <Text style={{
-        fontFamily: fonts.serif, fontSize: 15, lineHeight: 18,
-        color: active ? colors.surface : colors.text, textAlign: 'center',
-      }}>{label}</Text>
-      {sub && (
-        <Text style={{
-          fontFamily: fonts.body, fontSize: 11, lineHeight: 14,
-          color: active ? '#FFFFFFAA' : colors.textMuted,
-          marginTop: 2, textAlign: 'center',
-        }}>{sub}</Text>
-      )}
-    </Pressable>
-  );
-}
-
-const stepperStyle = {
-  width: 36, height: 36, borderRadius: 18,
-  borderWidth: 1, borderColor: colors.borderStrong,
-  alignItems: 'center' as const, justifyContent: 'center' as const,
-};
-
-function DateInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
-  return (
-    <View style={{ flex: 1 }}>
-      <Text style={[type.label, { marginBottom: 4, color: colors.textFaint, fontSize: 9 }]}>{placeholder}</Text>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder="YYYY-MM-DD"
-        placeholderTextColor={colors.textFaint}
-        style={{
-          borderWidth: 1, borderColor: colors.border, borderRadius: radii.sm,
-          paddingHorizontal: 10, paddingVertical: 10, fontFamily: 'System',
-          color: colors.text, backgroundColor: colors.bg,
-        }}
-        autoCapitalize="none"
-      />
+    <View style={{ flex: compact ? 1 : undefined }}>
+      <Text style={[type.label, { marginBottom: spacing.xs }]}>{label}</Text>
+      <View style={fieldBox}>
+        <Ionicons name={icon} size={18} color={colors.textMuted} />
+        <TextInput
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={colors.textFaint}
+          autoCapitalize="words"
+          style={[type.body, { flex: 1, paddingVertical: 0, color: colors.text }]}
+        />
+      </View>
     </View>
   );
 }
+
+function ModeGrid({ selected, onSelect }: { selected: TripMode; onSelect: (mode: TripMode) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+      {MODES.map(mode => (
+        <Pressable
+          key={mode.id}
+          onPress={() => onSelect(mode.id)}
+          style={({ pressed }) => ({
+            width: '31.5%',
+            minHeight: 78,
+            borderRadius: 8,
+            borderWidth: 1,
+            borderColor: selected === mode.id ? colors.primary : colors.border,
+            backgroundColor: selected === mode.id ? colors.primary : colors.surface,
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 5,
+            opacity: pressed ? 0.82 : 1,
+          })}
+        >
+          <MaterialCommunityIcons name={mode.icon} size={25} color={selected === mode.id ? colors.surface : colors.accent} />
+          <Text style={[type.bodySm, { color: selected === mode.id ? colors.surface : colors.text, fontWeight: '700' }]}>
+            {mode.label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function labelFor(mode: TripMode) {
+  return MODES.find(item => item.id === mode)?.label ?? mode;
+}
+
+const fieldBox = {
+  minHeight: 52,
+  borderRadius: 8,
+  borderWidth: 1,
+  borderColor: colors.border,
+  backgroundColor: colors.surface,
+  paddingHorizontal: spacing.md,
+  marginBottom: spacing.md,
+  flexDirection: 'row' as const,
+  alignItems: 'center' as const,
+  gap: spacing.sm,
+};
+
+const stepButton = {
+  width: 34,
+  height: 34,
+  alignItems: 'center' as const,
+  justifyContent: 'center' as const,
+};

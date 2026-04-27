@@ -1,242 +1,348 @@
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, ActivityIndicator, Pressable, FlatList, ScrollView } from 'react-native';
+import { View, Text, ActivityIndicator, Pressable, FlatList, ScrollView, TextInput } from 'react-native';
 import { Image } from 'expo-image';
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, Pill } from '../../../src/components/Button';
 import { useStore } from '../../../src/store';
 import { api } from '../../../src/api';
-import type { Place, PlaceCategory } from '../../../src/types';
-import { MODE_LABELS } from '../../../src/types';
-import { colors, spacing, type, radii, fonts } from '../../../src/theme';
+import { DEMO_PLACES, DEMO_SELECTED_IDS, DEMO_SKIPPED_IDS } from '../../../src/demoData';
+import type { ModeBlend, Place, PlaceCategory, TripLeg } from '../../../src/types';
+import { colors, spacing, type, fonts } from '../../../src/theme';
 
-const CATEGORIES: Array<PlaceCategory | 'all'> = ['all', 'food', 'culture', 'nightlife', 'shopping'];
-
-const CATEGORY_LABELS: Record<string, string> = {
-  all: 'All',
-  food: 'Food',
-  culture: 'Culture',
-  nature: 'Nature',
-  nightlife: 'Nightlife',
-  shopping: 'Shopping',
-  daytrip: 'Day trips',
-  hotel: 'Hotels',
-};
+const CATEGORIES: (PlaceCategory | 'all')[] = ['all', 'food', 'culture', 'nature', 'nightlife', 'shopping', 'daytrip', 'hotel'];
+const LABELS: Record<string, string> = { all: 'All', food: 'Food', culture: 'Culture', nature: 'Nature', nightlife: 'Nightlife', shopping: 'Shopping', daytrip: 'Day Trips', hotel: 'Hotels' };
+const DEMO_MODE: ModeBlend = { primary: 'explore', secondary: 'unwind', primaryWeight: 62 };
 
 export default function Discovery() {
   const { legId } = useLocalSearchParams<{ legId: string }>();
   const router = useRouter();
   const trip = useStore(s => s.trip);
-  const toggleShortlist = useStore(s => s.toggleShortlist);
+  const setPlaceDecision = useStore(s => s.setPlaceDecision);
   const isShortlisted = useStore(s => s.isShortlisted);
-
-  const leg = trip?.legs.find(l => l.id === legId);
-
-  const [places, setPlaces] = useState<Place[] | null>(null);
+  const isSkipped = useStore(s => s.isSkipped);
+  const [demoSelectedIds, setDemoSelectedIds] = useState<string[]>(DEMO_SELECTED_IDS);
+  const [demoSkippedIds, setDemoSkippedIds] = useState<string[]>(DEMO_SKIPPED_IDS);
+  const demoLeg: TripLeg = useMemo(() => ({
+    id: legId ?? 'demo',
+    destination: 'Lisbon',
+    country: 'Portugal',
+    startDate: '2025-05-18',
+    endDate: '2025-05-25',
+    shortlistIds: demoSelectedIds,
+    skippedIds: demoSkippedIds,
+  }), [demoSelectedIds, demoSkippedIds, legId]);
+  const leg = trip?.legs.find(l => l.id === legId) ?? demoLeg;
+  const selectedIds = trip ? leg.shortlistIds : demoSelectedIds;
+  const skippedIds = trip ? leg.skippedIds : demoSkippedIds;
+  const [places, setPlaces] = useState<Place[]>(DEMO_PLACES);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [category, setCategory] = useState<PlaceCategory | 'all'>('all');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [nudgesOn, setNudgesOn] = useState(false);
 
   useEffect(() => {
-    if (!leg || !trip) return;
+    const mode = trip?.mode ?? DEMO_MODE;
     setLoading(true);
-    setError(null);
-    api.discovery({ city: leg.destination, country: leg.country, mode: trip.mode })
-      .then(r => setPlaces(r.places))
-      .catch(e => setError(String(e)))
+    api.discovery({ city: leg.destination, country: leg.country, mode })
+      .then(r => setPlaces(r.places.length ? mergeDemoFirst(r.places) : DEMO_PLACES))
+      .catch(() => setPlaces(DEMO_PLACES))
       .finally(() => setLoading(false));
-  }, [leg?.destination, trip?.mode.primary, trip?.mode.secondary]);
+  }, [leg.country, leg.destination, trip?.mode]);
 
   const filtered = useMemo(() => {
-    if (!places) return [];
-    return category === 'all' ? places : places.filter(p => p.category === category);
-  }, [places, category]);
+    const byCategory = category === 'all' ? places : places.filter(p => p.category === category);
+    const normalized = query.trim().toLowerCase();
+    if (!normalized) return byCategory;
+    return byCategory.filter(place => [
+      place.name,
+      place.neighbourhood,
+      place.category,
+      place.editorialBlurb,
+    ].filter(Boolean).join(' ').toLowerCase().includes(normalized));
+  }, [places, category, query]);
 
-  if (!trip || !leg) {
-    return (
-      <View style={{ flex: 1, padding: spacing.lg }}>
-        <Text style={type.body}>Trip not found.</Text>
-        <Button label="Start over" onPress={() => router.replace('/')} style={{ marginTop: spacing.md }} />
-      </View>
-    );
-  }
+  const decide = (placeId: string, decision: 'want' | 'skip') => {
+    if (trip) {
+      setPlaceDecision(leg.id, placeId, decision);
+      return;
+    }
+    setDemoSelectedIds(ids => decision === 'want'
+      ? ids.includes(placeId) ? ids : [...ids, placeId]
+      : ids.filter(id => id !== placeId));
+    setDemoSkippedIds(ids => decision === 'skip'
+      ? ids.includes(placeId) ? ids : [...ids, placeId]
+      : ids.filter(id => id !== placeId));
+  };
 
-  const shortlistCount = leg.shortlistIds.length;
-  const legIndex = trip.legs.findIndex(l => l.id === legId);
-  const modeLabel = `${MODE_LABELS[trip.mode.primary].title}${trip.mode.secondary ? ' + ' + MODE_LABELS[trip.mode.secondary].title : ''}`;
+  const selectedCount = selectedIds.length;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <FlatList
         ListHeaderComponent={
           <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md }}>
-            <Text style={[type.label, { color: colors.accent }]}>
-              LEG {legIndex + 1} OF {trip.legs.length} · {modeLabel.toUpperCase()}
-            </Text>
-            <Text style={[type.h1, { marginTop: spacing.xs, fontSize: 38, lineHeight: 42 }]}>{leg.destination}</Text>
-            <Text style={[type.bodySm, { marginTop: 2 }]}>{leg.startDate}  →  {leg.endDate}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Text style={[type.h1, { fontSize: 30, lineHeight: 36 }]}>{leg.destination}</Text>
+              <View style={{ flexDirection: 'row', gap: spacing.md }}>
+                <Pressable onPress={() => setSearchOpen(open => !open)} hitSlop={10}>
+                  <Ionicons name="search-outline" size={23} color={searchOpen ? colors.primary : colors.text} />
+                </Pressable>
+                <Pressable onPress={() => setNudgesOn(on => !on)} hitSlop={10}>
+                  <Ionicons name={nudgesOn ? 'notifications' : 'notifications-outline'} size={23} color={nudgesOn ? colors.primary : colors.text} />
+                </Pressable>
+              </View>
+            </View>
 
-            {trip.legs.length > 1 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: spacing.md }}>
-                <View style={{ flexDirection: 'row', gap: 6 }}>
-                  {trip.legs.map((l, i) => (
-                    <Pill
-                      key={l.id}
-                      label={l.destination || `Leg ${i + 1}`}
-                      active={l.id === legId}
-                      onPress={() => router.replace(`/leg/${l.id}/discovery`)}
-                    />
-                  ))}
-                </View>
-              </ScrollView>
+            {searchOpen && (
+              <View style={{
+                marginTop: spacing.md,
+                minHeight: 46,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.surface,
+                paddingHorizontal: spacing.md,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.sm,
+              }}>
+                <Ionicons name="search-outline" size={18} color={colors.textMuted} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search saved ideas, areas, food..."
+                  placeholderTextColor={colors.textFaint}
+                  style={[type.bodySm, { flex: 1, color: colors.text, paddingVertical: 0 }]}
+                />
+                {query.length > 0 && (
+                  <Pressable onPress={() => setQuery('')} hitSlop={10}>
+                    <Ionicons name="close-circle-outline" size={18} color={colors.textMuted} />
+                  </Pressable>
+                )}
+              </View>
             )}
 
+            {nudgesOn && (
+              <View style={{ marginTop: spacing.sm, borderRadius: 9, backgroundColor: colors.greenSoft, padding: spacing.sm, flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
+                <Ionicons name="checkmark-circle-outline" size={17} color={colors.primary} />
+                <Text style={[type.bodySm, { color: colors.primary, fontWeight: '800' }]}>Trip nudges on: Voya will flag conflicts and gaps.</Text>
+              </View>
+            )}
+
+            <View style={{
+              marginTop: spacing.md,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+              padding: spacing.md,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.md,
+            }}>
+              <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="bookmark" size={18} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[type.bodySm, { color: colors.text, fontWeight: '800' }]}>
+                  {selectedCount} saved for itinerary
+                </Text>
+                <Text style={[type.bodySm, { marginTop: 2 }]}>Build uses saved places only. Skipped places stay out.</Text>
+              </View>
+              <Text style={[type.bodySm, { color: colors.accent, fontWeight: '800' }]}>{skippedIds.length} skipped</Text>
+            </View>
+
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: spacing.md }}>
-              <View style={{ flexDirection: 'row', gap: 6 }}>
+              <View style={{ flexDirection: 'row', gap: 7 }}>
                 {CATEGORIES.map(c => (
-                  <Pill key={c} label={CATEGORY_LABELS[c]} active={category === c} onPress={() => setCategory(c)} />
+                  <Pressable
+                    key={c}
+                    onPress={() => setCategory(c)}
+                    style={{
+                      paddingVertical: 8,
+                      paddingHorizontal: 13,
+                      borderRadius: 14,
+                      borderWidth: 1,
+                      borderColor: category === c ? colors.primary : colors.border,
+                      backgroundColor: category === c ? colors.primary : colors.surface,
+                    }}
+                  >
+                    <Text style={[type.bodySm, { color: category === c ? colors.surface : colors.text, fontWeight: '700' }]}>{LABELS[c]}</Text>
+                  </Pressable>
                 ))}
               </View>
             </ScrollView>
-
             {loading && (
-              <View style={{ marginTop: spacing.xl, alignItems: 'center' }}>
+              <View style={{ paddingTop: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                 <ActivityIndicator color={colors.primary} />
-                <Text style={[type.bodySm, { marginTop: spacing.sm, fontStyle: 'italic', textAlign: 'center' }]}>
-                  Curating {leg.destination} for {modeLabel}…{'\n'}
-                  <Text style={{ color: colors.textFaint, fontSize: 12 }}>this may take ~10s on first load</Text>
-                </Text>
-              </View>
-            )}
-
-            {error && (
-              <View style={{ marginTop: spacing.lg, padding: spacing.md, backgroundColor: '#FAE7E1', borderRadius: radii.sm }}>
-                <Text style={[type.body, { color: colors.voteSkip }]}>Couldn't load: {error}</Text>
+                <Text style={type.bodySm}>Refreshing local picks...</Text>
               </View>
             )}
           </View>
         }
         data={filtered}
         keyExtractor={p => p.id}
-        contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: 140 }}
-        renderItem={({ item }) => (
+        contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: 164 }}
+        renderItem={({ item, index }) => (
           <PlaceCard
             place={item}
-            shortlisted={isShortlisted(legId!, item.id)}
-            onToggle={() => toggleShortlist(legId!, item.id)}
+            index={index}
+            shortlisted={trip ? isShortlisted(leg.id, item.id) : demoSelectedIds.includes(item.id)}
+            skipped={trip ? isSkipped(leg.id, item.id) : demoSkippedIds.includes(item.id)}
+            onWant={() => decide(item.id, 'want')}
+            onSkip={() => decide(item.id, 'skip')}
+            onOpen={() => router.push(`/leg/${legId}/place/${item.id}`)}
           />
         )}
       />
 
       <View style={{
-        position: 'absolute', bottom: 0, left: 0, right: 0,
-        backgroundColor: colors.bg, padding: spacing.md,
-        borderTopWidth: 1, borderTopColor: colors.divider,
-        flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        minHeight: 142,
+        backgroundColor: colors.surface,
+        borderTopWidth: 1,
+        borderTopColor: colors.divider,
+        paddingHorizontal: spacing.md,
+        paddingTop: spacing.sm,
+        paddingBottom: spacing.sm,
       }}>
-        <View style={{ flex: 1 }}>
-          <Text style={[type.label, { color: colors.primaryDim }]}>{shortlistCount} SHORTLISTED</Text>
-          <Text style={[type.bodySm, { color: colors.textMuted }]}>
-            {shortlistCount === 0 ? 'Or skip — we\'ll plan from editorial' : 'Ready to build itinerary'}
+        <Pressable
+          onPress={() => router.push(`/leg/${legId}/itinerary`)}
+          style={({ pressed }) => ({
+            height: 50,
+            borderRadius: 8,
+            backgroundColor: selectedCount > 0 ? colors.primary : colors.borderStrong,
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexDirection: 'row',
+            gap: spacing.sm,
+            opacity: pressed ? 0.84 : 1,
+          })}
+        >
+          <Ionicons name="sparkles-outline" size={18} color={colors.surface} />
+          <Text style={[type.button, { color: colors.surface }]}>
+            {selectedCount > 0 ? `Build itinerary from ${selectedCount} saved` : 'Save places to build itinerary'}
           </Text>
-        </View>
-        <Button label="Build itinerary  →" onPress={() => router.push(`/leg/${legId}/itinerary`)} />
-      </View>
-    </View>
-  );
-}
-
-function PlaceCard({ place, shortlisted, onToggle }: { place: Place; shortlisted: boolean; onToggle: () => void }) {
-  return (
-    <View style={{
-      backgroundColor: colors.surface, borderRadius: radii.lg, marginBottom: spacing.md,
-      borderWidth: 1, borderColor: colors.border, overflow: 'hidden',
-    }}>
-      {/* Hero image with toggle overlay */}
-      {place.imageUrl && (
-        <View style={{ position: 'relative' }}>
-          <Image
-            source={{ uri: place.imageUrl }}
-            style={{ width: '100%', height: 220, backgroundColor: colors.surfaceAlt }}
-            contentFit="cover"
-            transition={250}
-          />
-          <Pressable onPress={onToggle} hitSlop={10} style={{
-            position: 'absolute', top: spacing.md, right: spacing.md,
-            width: 44, height: 44, borderRadius: 22,
-            backgroundColor: shortlisted ? colors.primary : 'rgba(255,255,255,0.92)',
-            alignItems: 'center', justifyContent: 'center',
-            shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 4, shadowOffset: { width: 0, height: 2 },
-          }}>
-            <Text style={{
-              color: shortlisted ? colors.surface : colors.primary,
-              fontSize: 22, lineHeight: 24, fontWeight: '600',
-            }}>
-              {shortlisted ? '✓' : '+'}
-            </Text>
+        </Pressable>
+        <Text style={[type.bodySm, { marginTop: 6, textAlign: 'center', color: colors.textMuted }]}>
+          The itinerary builder reads saved IDs, not the full feed.
+        </Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', paddingTop: spacing.sm }}>
+          <Tab icon="compass" label="Discover" active />
+          <Pressable onPress={() => router.push(`/leg/${legId}/shortlist`)}>
+            <Tab icon="heart-outline" label="Shortlist" />
+          </Pressable>
+          <Pressable onPress={() => router.push(`/leg/${legId}/map`)}>
+            <Tab icon="map-outline" label="Map" />
+          </Pressable>
+          <Pressable onPress={() => router.push(`/leg/${legId}/itinerary`)}>
+            <Tab icon="calendar-outline" label="Trips" />
           </Pressable>
         </View>
-      )}
-
-      <View style={{ padding: spacing.md }}>
-        <Text style={[type.label, { color: colors.accent }]}>
-          {place.category.toUpperCase()}{place.neighbourhood ? `  ·  ${place.neighbourhood.toUpperCase()}` : ''}
-        </Text>
-        <Text style={[type.h2, { marginTop: spacing.xs, fontSize: 22, lineHeight: 28 }]}>{place.name}</Text>
-
-        <Text style={[type.body, { marginTop: spacing.sm }]}>{place.editorialBlurb}</Text>
-
-        {place.caveat && (
-          <View style={{
-            marginTop: spacing.md, padding: spacing.sm, paddingLeft: spacing.md,
-            borderLeftWidth: 2, borderLeftColor: colors.accent,
-            backgroundColor: '#FBF6EE', borderRadius: 4,
-          }}>
-            <Text style={[type.bodySm, { fontStyle: 'italic', color: colors.text }]}>
-              {place.caveat}
-            </Text>
-          </View>
-        )}
-
-        {(place.bestTime || place.attribution) && (
-          <View style={{ flexDirection: 'row', gap: spacing.md, marginTop: spacing.sm, flexWrap: 'wrap' }}>
-            {place.bestTime && <Meta label="BEST" value={place.bestTime} />}
-            {place.attribution && <Meta label="NOTED" value={place.attribution} />}
-          </View>
-        )}
-
-        {place.realTalk.length > 0 && (
-          <View style={{ marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.divider }}>
-            <Text style={[type.label, { marginBottom: spacing.sm, color: colors.primaryDim }]}>REAL TALK</Text>
-            {place.realTalk.slice(0, 3).map((tip, i) => (
-              <View key={i} style={{ flexDirection: 'row', marginBottom: spacing.xs }}>
-                <Text style={{ ...type.bodySm, color: colors.accent, fontWeight: '700', width: 90 }}>
-                  {labelFor(tip.field)}
-                </Text>
-                <Text style={[type.bodySm, { flex: 1, color: colors.text }]}>{tip.content}</Text>
-              </View>
-            ))}
-          </View>
-        )}
       </View>
     </View>
   );
 }
 
-function Meta({ label, value }: { label: string; value: string }) {
+function PlaceCard({ place, shortlisted, skipped, onWant, onSkip, onOpen, index }: {
+  place: Place;
+  shortlisted: boolean;
+  skipped: boolean;
+  onWant: () => void;
+  onSkip: () => void;
+  onOpen: () => void;
+  index: number;
+}) {
   return (
-    <View>
-      <Text style={[type.label, { color: colors.textFaint, fontSize: 9 }]}>{label}</Text>
-      <Text style={[type.bodySm, { color: colors.text, fontWeight: '500' }]}>{value}</Text>
+    <View style={{ marginBottom: spacing.lg, opacity: skipped ? 0.64 : 1 }}>
+      <Pressable
+        onPress={onOpen}
+        style={({ pressed }) => ({
+          borderRadius: 12,
+          overflow: 'hidden',
+          backgroundColor: colors.surfaceAlt,
+          opacity: pressed ? 0.9 : 1,
+        })}
+      >
+        <Image source={{ uri: place.imageUrl }} style={{ width: '100%', height: 255 }} contentFit="cover" transition={200} />
+        <View style={{ position: 'absolute', left: spacing.md, top: spacing.md, backgroundColor: colors.amberSoft, borderRadius: 6, paddingHorizontal: 9, paddingVertical: 5 }}>
+          <Text style={[type.label, { color: colors.text, fontSize: 10 }]}>LOCAL PICK</Text>
+        </View>
+        <Pressable onPress={onWant} style={{
+          position: 'absolute',
+          right: spacing.md,
+          top: spacing.md,
+          width: 38,
+          height: 38,
+          borderRadius: 9,
+          backgroundColor: colors.surface,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+          <Ionicons name={shortlisted ? 'bookmark' : 'bookmark-outline'} size={22} color={colors.primary} />
+        </Pressable>
+        <View style={{ position: 'absolute', left: spacing.md, right: spacing.md, bottom: spacing.md }}>
+          <Text style={[type.label, { color: colors.surface }]}>{index === 0 ? 'MIRADOURO DA GRACA' : place.name.toUpperCase()}</Text>
+          <Text style={{ fontFamily: fonts.serif, fontSize: 24, lineHeight: 28, color: colors.surface }}>
+            {place.editorialBlurb}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, gap: spacing.sm }}>
+            <Text style={[type.bodySm, { color: '#FFFFFFDD' }]}>{place.category === 'food' ? 'Food Stop' : LABELS[place.category] ?? 'Place'} · {place.neighbourhood}</Text>
+            <Text style={[type.bodySm, { color: colors.surface, fontWeight: '900' }]}>Open details</Text>
+          </View>
+        </View>
+      </Pressable>
+      <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}>
+        <Pressable onPress={onSkip} style={{ flex: 1 }}>
+          <Action label={skipped ? 'Skipped' : 'Skip'} icon="close" active={skipped} tone="skip" />
+        </Pressable>
+        <Pressable onPress={onWant} style={{ flex: 1 }}>
+          <Action label={shortlisted ? 'Saved' : 'Save'} icon={shortlisted ? 'bookmark' : 'bookmark-outline'} active={shortlisted} />
+        </Pressable>
+      </View>
     </View>
   );
 }
 
-function labelFor(f: string) {
-  return ({
-    best_time: 'Best time',
-    what_locals_do: 'Locals',
-    what_to_order: 'Order',
-    skip_if: 'Skip if',
-    one_tip: 'One tip',
-  } as Record<string, string>)[f] ?? f;
+function Action({ label, icon, active, tone }: { label: string; icon: keyof typeof Ionicons.glyphMap; active?: boolean; tone?: 'skip' }) {
+  const activeColor = tone === 'skip' ? colors.accent : colors.primary;
+  return (
+    <View style={{
+      flex: 1,
+      height: 48,
+      borderRadius: 9,
+      borderWidth: 1,
+      borderColor: active ? activeColor : colors.border,
+      backgroundColor: active ? activeColor : colors.surface,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+    }}>
+      <Ionicons name={icon} size={18} color={active ? colors.surface : colors.textMuted} />
+      <Text style={[type.bodySm, { color: active ? colors.surface : colors.text, fontWeight: '700' }]}>{label}</Text>
+    </View>
+  );
+}
+
+function Tab({ icon, label, active }: { icon: keyof typeof Ionicons.glyphMap; label: string; active?: boolean }) {
+  return (
+    <View style={{ alignItems: 'center', gap: 3, minWidth: 62 }}>
+      <Ionicons name={icon} size={22} color={active ? colors.primary : colors.textMuted} />
+      <Text style={[type.bodySm, { fontSize: 11, color: active ? colors.primary : colors.textMuted }]}>{label}</Text>
+    </View>
+  );
+}
+
+function mergeDemoFirst(apiPlaces: Place[]) {
+  const ids = new Set<string>();
+  return [...DEMO_PLACES, ...apiPlaces].filter(place => {
+    if (ids.has(place.id)) return false;
+    ids.add(place.id);
+    return true;
+  });
 }

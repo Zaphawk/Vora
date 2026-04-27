@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, Text, View, ViewStyle, ActivityIndicator } from 'react-native';
+import { Pressable, Text, ViewStyle, ActivityIndicator } from 'react-native';
 import { colors, radii, spacing, type } from '../theme';
 
 interface Props {

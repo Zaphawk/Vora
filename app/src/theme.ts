@@ -4,21 +4,24 @@
 import { Platform } from 'react-native';
 
 export const colors = {
-  bg: '#F5F1EA',
-  surface: '#FFFFFF',
-  surfaceAlt: '#EFE8DA',
-  primary: '#1F3A2E',
-  primaryDim: '#3A5547',
-  text: '#1A1A1A',
-  textMuted: '#6B6B6B',
-  textFaint: '#9A9A9A',
-  border: '#E1D9C8',
-  borderStrong: '#C9BFAB',
-  accent: '#B85A3A',  // terracotta accent from refs
+  bg: '#F7F3EC',
+  surface: '#FFFDF8',
+  surfaceAlt: '#EFE7D9',
+  primary: '#123F2D',
+  primaryDim: '#315948',
+  text: '#16231D',
+  textMuted: '#6F716C',
+  textFaint: '#A09D95',
+  border: '#E4DBCD',
+  borderStrong: '#CEC2AF',
+  accent: '#C17A4F',
   voteWant: '#3F7A4F',
   voteNeutral: '#9A9A9A',
   voteSkip: '#A04545',
   divider: '#E8E1D4',
+  greenSoft: '#EAF2EB',
+  amberSoft: '#F7EDE2',
+  redSoft: '#FBEAE4',
 };
 
 export const spacing = {
@@ -32,8 +35,8 @@ export const spacing = {
 
 export const radii = {
   sm: 6,
-  md: 12,
-  lg: 20,
+  md: 10,
+  lg: 18,
   pill: 999,
 };
 
@@ -51,8 +54,8 @@ export const fonts = {
 };
 
 export const type = {
-  display: { fontFamily: fonts.serif, fontSize: 40, lineHeight: 46, color: colors.primary, letterSpacing: -0.5 },
-  h1: { fontFamily: fonts.serif, fontSize: 32, lineHeight: 38, color: colors.text, letterSpacing: -0.3 },
+  display: { fontFamily: fonts.serif, fontSize: 52, lineHeight: 58, color: colors.primary, letterSpacing: 0 },
+  h1: { fontFamily: fonts.serif, fontSize: 32, lineHeight: 38, color: colors.text, letterSpacing: 0 },
   h2: { fontFamily: fonts.serif, fontSize: 24, lineHeight: 30, color: colors.text },
   h3: { fontFamily: fonts.serif, fontSize: 18, lineHeight: 24, color: colors.text },
   body: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.text },

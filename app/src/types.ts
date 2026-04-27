@@ -19,6 +19,7 @@ export interface TripLeg {
   startDate: string;
   endDate: string;
   shortlistIds: string[];
+  skippedIds: string[];
 }
 
 export interface Trip {
