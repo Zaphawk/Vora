@@ -6,19 +6,14 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button } from '../../../src/components/Button';
 import { DEMO_PLACES, DEMO_SELECTED_IDS } from '../../../src/demoData';
 import { buildSelectedItinerary } from '../../../src/itineraryBuilder';
+import { placesFromCatalog, resolvePlaces } from '../../../src/placeCatalog';
 import { useStore } from '../../../src/store';
-import type { Itinerary, ItineraryActivity, TripLeg } from '../../../src/types';
+import type { Itinerary, ItineraryActivity, Place, TripLeg } from '../../../src/types';
 import { colors, spacing, type, fonts } from '../../../src/theme';
 
 type TabKey = 'itinerary' | 'calendar' | 'details';
 
 const TIMES = ['8:00 AM', '10:00 AM', '12:00 PM', '2:00 PM', '4:00 PM'];
-
-const SUGGESTIONS = [
-  { id: 'principe-real', name: 'Principe Real', type: 'Shopping', image: 'https://images.unsplash.com/photo-1514565131-fce0801e5785?q=80&w=500&auto=format&fit=crop' },
-  { id: 'sintra-day-trip', name: 'Sintra day trip', type: 'Day Trip', image: 'https://images.unsplash.com/photo-1560969184-10fe8719e047?q=80&w=500&auto=format&fit=crop' },
-  { id: 'time-out-market', name: 'Time Out Market', type: 'Food Stop', image: 'https://images.unsplash.com/photo-1551218808-94e220e084d2?q=80&w=500&auto=format&fit=crop' },
-];
 
 export default function ItineraryScreen() {
   const { legId } = useLocalSearchParams<{ legId: string }>();
@@ -27,6 +22,8 @@ export default function ItineraryScreen() {
   const itineraries = useStore(s => s.itineraries);
   const setItinerary = useStore(s => s.setItinerary);
   const setPlaceDecision = useStore(s => s.setPlaceDecision);
+  const placeCatalog = useStore(s => legId ? s.placesByLeg[legId] : undefined);
+  const demoMode = !trip;
   const demoLeg: TripLeg = useMemo(() => ({
     id: legId ?? 'demo',
     destination: 'Lisbon',
@@ -36,15 +33,23 @@ export default function ItineraryScreen() {
     shortlistIds: DEMO_SELECTED_IDS,
     skippedIds: [],
   }), [legId]);
-  const leg = trip?.legs.find(l => l.id === legId) ?? demoLeg;
-  const selectedIds = trip ? leg.shortlistIds : DEMO_SELECTED_IDS;
+  const realLeg = trip?.legs.find(l => l.id === legId);
+  const leg = realLeg ?? (demoMode ? demoLeg : { ...demoLeg, destination: 'Trip', country: '', shortlistIds: [] });
+  const selectedIds = useMemo(
+    () => realLeg ? realLeg.shortlistIds : demoMode ? DEMO_SELECTED_IDS : [],
+    [demoMode, realLeg],
+  );
+  const catalogPlaces = useMemo(
+    () => demoMode ? DEMO_PLACES : placesFromCatalog(placeCatalog),
+    [demoMode, placeCatalog],
+  );
   const storedPlan = legId ? itineraries[legId] : undefined;
   const selectedPlan = useMemo(() => buildSelectedItinerary({
     destination: leg.destination,
     startDate: leg.startDate,
     selectedIds,
-    places: DEMO_PLACES,
-  }), [leg.destination, leg.startDate, selectedIds]);
+    places: catalogPlaces,
+  }), [catalogPlaces, leg.destination, leg.startDate, selectedIds]);
   const [workingPlan, setWorkingPlan] = useState<Itinerary>(storedPlan?.days.length ? storedPlan : selectedPlan);
   const [loading, setLoading] = useState(false);
   const [activeDay, setActiveDay] = useState(1);
@@ -119,7 +124,7 @@ export default function ItineraryScreen() {
   };
 
   const addSuggestion = (placeId: string) => {
-    const place = DEMO_PLACES.find(item => item.id === placeId);
+    const place = catalogPlaces.find(item => item.id === placeId);
     if (!place) return;
     if (trip) setPlaceDecision(leg.id, placeId, 'want');
     setAddedSuggestionIds(ids => ids.includes(placeId) ? ids : [...ids, placeId]);
@@ -133,9 +138,13 @@ export default function ItineraryScreen() {
   };
 
   const day = workingPlan.days.find(d => d.dayNumber === activeDay) ?? workingPlan.days[0];
-  const selectedPlaces = [...new Set([...selectedIds, ...addedSuggestionIds])]
-    .map(id => DEMO_PLACES.find(place => place.id === id))
-    .filter(Boolean);
+  const selectedPlaces = resolvePlaces(
+    Object.fromEntries(catalogPlaces.map(place => [place.id, place])),
+    [...new Set([...selectedIds, ...addedSuggestionIds])],
+  );
+  const suggestions = catalogPlaces
+    .filter(place => !selectedIds.includes(place.id))
+    .slice(0, 3);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -270,6 +279,7 @@ export default function ItineraryScreen() {
                     key={`${activity.placeId}-${index}`}
                     time={TIMES[index] || 'Open'}
                     activity={activity}
+                    place={catalogPlaces.find(place => place.id === activity.placeId)}
                     index={index}
                     canMoveUp={index > 0}
                     canMoveDown={index < day.activities.length - 1}
@@ -301,7 +311,13 @@ export default function ItineraryScreen() {
                 </Pressable>
               </View>
 
-              <SuggestionRow showWhy={showWhy} addedIds={addedSuggestionIds} onToggleWhy={() => setShowWhy(value => !value)} onAdd={addSuggestion} />
+              <SuggestionRow
+                suggestions={suggestions}
+                showWhy={showWhy}
+                addedIds={addedSuggestionIds}
+                onToggleWhy={() => setShowWhy(value => !value)}
+                onAdd={addSuggestion}
+              />
 
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: spacing.lg, gap: spacing.lg }}>
                 <Metric label="Stops used" value={`${workingPlan.days.reduce((total, item) => total + item.activities.length, 0)}`} />
@@ -341,9 +357,10 @@ function EmptyState({ onBack }: { onBack: () => void }) {
   );
 }
 
-function EditableStop({ time, activity, index, canMoveUp, canMoveDown, onChange, onMoveUp, onMoveDown }: {
+function EditableStop({ time, activity, place, index, canMoveUp, canMoveDown, onChange, onMoveUp, onMoveDown }: {
   time: string;
   activity: ItineraryActivity;
+  place?: Place;
   index: number;
   canMoveUp: boolean;
   canMoveDown: boolean;
@@ -351,7 +368,6 @@ function EditableStop({ time, activity, index, canMoveUp, canMoveDown, onChange,
   onMoveUp: () => void;
   onMoveDown: () => void;
 }) {
-  const place = DEMO_PLACES.find(p => p.id === activity.placeId);
   return (
     <View style={{ marginBottom: spacing.md }}>
       <Text style={[type.bodySm, { fontSize: 11, marginBottom: spacing.xs }]}>{time}</Text>
@@ -384,7 +400,8 @@ function EditableStop({ time, activity, index, canMoveUp, canMoveDown, onChange,
   );
 }
 
-function SuggestionRow({ showWhy, addedIds, onToggleWhy, onAdd }: {
+function SuggestionRow({ suggestions, showWhy, addedIds, onToggleWhy, onAdd }: {
+  suggestions: Place[];
   showWhy: boolean;
   addedIds: string[];
   onToggleWhy: () => void;
@@ -404,12 +421,12 @@ function SuggestionRow({ showWhy, addedIds, onToggleWhy, onAdd }: {
         </View>
       )}
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        {SUGGESTIONS.map(s => {
-          const added = addedIds.includes(s.id);
+        {suggestions.map(place => {
+          const added = addedIds.includes(place.id);
           return (
             <Pressable
-              key={s.id}
-              onPress={() => onAdd(s.id)}
+              key={place.id}
+              onPress={() => onAdd(place.id)}
               style={({ pressed }) => ({
                 flex: 1,
                 borderRadius: 9,
@@ -420,10 +437,10 @@ function SuggestionRow({ showWhy, addedIds, onToggleWhy, onAdd }: {
                 opacity: pressed ? 0.82 : 1,
               })}
             >
-              <Image source={{ uri: s.image }} style={{ width: '100%', height: 76 }} contentFit="cover" />
+              {place.imageUrl && <Image source={{ uri: place.imageUrl }} style={{ width: '100%', height: 76 }} contentFit="cover" />}
               <View style={{ padding: 8 }}>
-                <Text style={{ fontFamily: fonts.body, fontSize: 11, lineHeight: 14, color: colors.text, fontWeight: '800' }}>{s.name}</Text>
-                <Text style={{ fontFamily: fonts.body, fontSize: 10, lineHeight: 13, color: colors.textMuted }}>{s.type}</Text>
+                <Text style={{ fontFamily: fonts.body, fontSize: 11, lineHeight: 14, color: colors.text, fontWeight: '800' }}>{place.name}</Text>
+                <Text style={{ fontFamily: fonts.body, fontSize: 10, lineHeight: 13, color: colors.textMuted }}>{labelFor(place.category)}</Text>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
                   <Text style={{ fontSize: 10, color: added ? colors.primary : colors.textMuted }}>{added ? 'Added' : 'Save to add'}</Text>
                   <Ionicons name={added ? 'checkmark' : 'add'} size={16} color={colors.text} />
@@ -471,7 +488,7 @@ function CalendarView({ plan, activeDay, onSelectDay }: { plan: Itinerary; activ
 }
 
 function DetailsView({ selectedPlaces, stopsCount, daysCount, onReset }: {
-  selectedPlaces: ((typeof DEMO_PLACES)[number] | undefined)[];
+  selectedPlaces: Place[];
   stopsCount: number;
   daysCount: number;
   onReset: () => void;
@@ -532,7 +549,7 @@ function addActivityToDay(plan: Itinerary, dayNumber: number, activity: Itinerar
   };
 }
 
-function labelFor(category: (typeof DEMO_PLACES)[number]['category']) {
+function labelFor(category: Place['category']) {
   return ({
     culture: 'Cultural Site',
     food: 'Food Stop',

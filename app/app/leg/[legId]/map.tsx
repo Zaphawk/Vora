@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View, Text, Pressable } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { DEMO_PLACES } from '../../../src/demoData';
+import { DEMO_PLACES, DEMO_SELECTED_IDS } from '../../../src/demoData';
 import { buildSelectedItinerary } from '../../../src/itineraryBuilder';
+import { placesFromCatalog, resolvePlaces } from '../../../src/placeCatalog';
 import { useStore } from '../../../src/store';
-import type { PlaceCategory } from '../../../src/types';
+import type { Place, PlaceCategory } from '../../../src/types';
 import { colors, fonts, spacing, type } from '../../../src/theme';
 
 type Layer = 'flow' | 'crowds' | 'transit';
@@ -24,66 +25,14 @@ type MapPlace = {
   icon: keyof typeof Ionicons.glyphMap;
 };
 
-const ROUTE_PLACE_IDS = ['miradouro-graca', 'alfama', 'manteigaria', 'time-out-market'];
-
-const MAP_PLACE_META: Record<string, Pick<MapPlace, 'x' | 'y' | 'score' | 'walk' | 'insight' | 'icon'> & { category: string }> = {
-  'miradouro-graca': {
-    category: 'Viewpoint',
-    x: '58%',
-    y: '22%',
-    score: 94,
-    walk: '11 min from Alfama',
-    insight: 'Best as the first anchor while streets are still quiet.',
-    icon: 'sunny-outline',
-  },
-  alfama: {
-    category: 'Walk',
-    x: '64%',
-    y: '42%',
-    score: 89,
-    walk: '8 min downhill',
-    insight: 'Natural continuation after the viewpoint, with easy cafe breaks.',
-    icon: 'walk-outline',
-  },
-  manteigaria: {
-    category: 'Bakery',
-    x: '40%',
-    y: '55%',
-    score: 92,
-    walk: '14 min from Alfama',
-    insight: 'Move here before noon to avoid the longest line window.',
-    icon: 'cafe-outline',
-  },
-  'time-out-market': {
-    category: 'Food hall',
-    x: '28%',
-    y: '72%',
-    score: 76,
-    walk: '9 min by tram',
-    insight: 'Great group fallback, but noisier than the rest of the day.',
-    icon: 'restaurant-outline',
-  },
-};
-
-const MAP_PLACES: MapPlace[] = ROUTE_PLACE_IDS
-  .map(id => {
-    const place = DEMO_PLACES.find(demoPlace => demoPlace.id === id);
-    const meta = MAP_PLACE_META[id];
-    if (!place || !meta) return null;
-    return {
-      id: place.id,
-      name: place.name,
-      area: place.neighbourhood ?? place.city,
-      category: meta.category,
-      x: meta.x,
-      y: meta.y,
-      score: meta.score,
-      walk: meta.walk,
-      insight: meta.insight,
-      icon: meta.icon,
-    };
-  })
-  .filter((place): place is MapPlace => Boolean(place));
+const MAP_POSITIONS: { x: `${number}%`; y: `${number}%` }[] = [
+  { x: '58%', y: '22%' },
+  { x: '64%', y: '42%' },
+  { x: '40%', y: '55%' },
+  { x: '28%', y: '72%' },
+  { x: '72%', y: '67%' },
+  { x: '28%', y: '30%' },
+];
 
 const LAYERS: { id: Layer; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'flow', label: 'Flow', icon: 'git-branch-outline' },
@@ -91,16 +40,10 @@ const LAYERS: { id: Layer; label: string; icon: keyof typeof Ionicons.glyphMap }
   { id: 'transit', label: 'Transit', icon: 'train-outline' },
 ];
 
-const INSIGHTS = [
-  { icon: 'time-outline', title: 'Start east', detail: 'Graca and Alfama are calmer before 10 AM.' },
-  { icon: 'footsteps-outline', title: 'One downhill arc', detail: 'The cleanest route avoids repeat climbs.' },
-  { icon: 'restaurant-outline', title: 'Dinner flex', detail: 'Hold Time Out Market as the group backup.' },
-];
-
 const LAYER_DETAILS: Record<Layer, string> = {
-  flow: 'Showing the route order that follows the saved demo places from the viewpoint down to dinner.',
-  crowds: 'Highlighting pinch points: morning viewpoint traffic and the Time Out Market dinner rush.',
-  transit: 'Emphasizing the tram-friendly handoff after the walking-heavy Alfama and Baixa stretch.',
+  flow: 'Showing the order of the places saved for this trip.',
+  crowds: 'Crowd guidance uses each saved place’s available timing notes.',
+  transit: 'Transit guidance keeps the selected stops together as one route preview.',
 };
 
 export default function MapInsightsScreen() {
@@ -109,35 +52,54 @@ export default function MapInsightsScreen() {
   const trip = useStore(s => s.trip);
   const setItinerary = useStore(s => s.setItinerary);
   const storedLeg = trip?.legs.find(leg => leg.id === legId);
-  const destination = storedLeg?.destination ?? 'Lisbon';
+  const placeCatalog = useStore(s => legId ? s.placesByLeg[legId] : undefined);
+  const demoMode = !trip;
+  const destination = storedLeg?.destination ?? (demoMode ? 'Lisbon' : 'Trip');
+  const catalogPlaces = useMemo(
+    () => demoMode ? DEMO_PLACES : placesFromCatalog(placeCatalog),
+    [demoMode, placeCatalog],
+  );
+  const selectedRecords = useMemo(() => {
+    const ids = storedLeg?.shortlistIds ?? (demoMode ? DEMO_SELECTED_IDS.slice(0, 4) : []);
+    return resolvePlaces(
+      Object.fromEntries(catalogPlaces.map(place => [place.id, place])),
+      ids,
+    );
+  }, [catalogPlaces, demoMode, storedLeg?.shortlistIds]);
+  const mapPlaces = useMemo(() => buildMapPlaces(selectedRecords), [selectedRecords]);
   const [activeLayer, setActiveLayer] = useState<Layer>('flow');
-  const [selectedId, setSelectedId] = useState(ROUTE_PLACE_IDS[0]);
-  const [routeStatus, setRouteStatus] = useState('Previewing route from shared demo places.');
+  const [selectedId, setSelectedId] = useState('');
+  const [routeStatus, setRouteStatus] = useState('Previewing the saved places for this trip.');
+
+  useEffect(() => {
+    if (!mapPlaces.some(place => place.id === selectedId)) {
+      setSelectedId(mapPlaces[0]?.id ?? '');
+    }
+  }, [mapPlaces, selectedId]);
 
   const selectedPlace = useMemo(
-    () => MAP_PLACES.find(place => place.id === selectedId) ?? MAP_PLACES[0],
-    [selectedId],
+    () => mapPlaces.find(place => place.id === selectedId) ?? mapPlaces[0],
+    [mapPlaces, selectedId],
   );
-  const selectedDemoPlace = useMemo(
-    () => DEMO_PLACES.find(place => place.id === selectedPlace.id),
-    [selectedPlace.id],
+  const selectedRecord = useMemo(
+    () => selectedRecords.find(place => place.id === selectedPlace?.id),
+    [selectedPlace?.id, selectedRecords],
   );
-  const selectedIds = useMemo(() => MAP_PLACES.map(place => place.id), []);
-  const routeSummary = useMemo(() => MAP_PLACES.map(place => place.area).join(' -> '), []);
+  const selectedIds = useMemo(() => mapPlaces.map(place => place.id), [mapPlaces]);
+  const routeSummary = useMemo(() => mapPlaces.map(place => place.area).join(' -> '), [mapPlaces]);
   const routeDuration = useMemo(() => {
-    const minutes = selectedIds.reduce((total, id) => {
-      const place = DEMO_PLACES.find(demoPlace => demoPlace.id === id);
-      return total + (place?.approxDurationMin ?? 0);
-    }, 0);
+    const minutes = selectedRecords.reduce((total, place) => total + (place.approxDurationMin ?? 0), 0);
     const hours = Math.floor(minutes / 60);
     const remaining = minutes % 60;
+    if (hours === 0) return remaining ? `${remaining}m planned` : 'Timing open';
     return remaining ? `${hours}h ${remaining}m planned` : `${hours}h planned`;
-  }, [selectedIds]);
+  }, [selectedRecords]);
+  const insights = useMemo(() => buildInsights(destination, selectedRecords), [destination, selectedRecords]);
 
   const previewRoute = () => {
     setActiveLayer('flow');
-    setSelectedId(ROUTE_PLACE_IDS[0]);
-    setRouteStatus('Route preview centered on Miradouro da Graca and the downhill arc.');
+    setSelectedId(mapPlaces[0]?.id ?? '');
+    setRouteStatus(mapPlaces.length ? `Route preview centered on ${mapPlaces[0].name}.` : 'Save places to preview a route.');
   };
 
   const selectLayer = (layer: Layer) => {
@@ -147,7 +109,7 @@ export default function MapInsightsScreen() {
 
   const selectPin = (id: string) => {
     setSelectedId(id);
-    const place = MAP_PLACES.find(item => item.id === id);
+    const place = mapPlaces.find(item => item.id === id);
     if (place) setRouteStatus(`${place.name} selected from the route pins.`);
   };
 
@@ -157,6 +119,7 @@ export default function MapInsightsScreen() {
         destination,
         startDate: storedLeg?.startDate ?? new Date().toISOString().slice(0, 10),
         selectedIds,
+        places: catalogPlaces,
       }));
     }
     setRouteStatus('Route saved to itinerary.');
@@ -240,52 +203,61 @@ export default function MapInsightsScreen() {
           borderWidth: 1,
           borderColor: colors.border,
         }}>
-          <MapCanvas activeLayer={activeLayer} selectedId={selectedId} places={MAP_PLACES} onSelect={selectPin} />
+          <MapCanvas activeLayer={activeLayer} selectedId={selectedId} places={mapPlaces} onSelect={selectPin} />
         </View>
 
-        <View style={{
-          marginTop: spacing.md,
-          borderRadius: 12,
-          backgroundColor: colors.surface,
-          borderWidth: 1,
-          borderColor: colors.border,
-          padding: spacing.md,
-        }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            <View style={{
-              width: 42,
-              height: 42,
-              borderRadius: 10,
-              backgroundColor: colors.greenSoft,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}>
-              <Ionicons name={selectedPlace.icon} size={22} color={colors.primary} />
+        {selectedPlace ? (
+          <View style={{
+            marginTop: spacing.md,
+            borderRadius: 12,
+            backgroundColor: colors.surface,
+            borderWidth: 1,
+            borderColor: colors.border,
+            padding: spacing.md,
+          }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <View style={{
+                width: 42,
+                height: 42,
+                borderRadius: 10,
+                backgroundColor: colors.greenSoft,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+                <Ionicons name={selectedPlace.icon} size={22} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontFamily: fonts.body, fontSize: 15, lineHeight: 19, color: colors.text, fontWeight: '900' }}>
+                  {selectedPlace.name}
+                </Text>
+                <Text style={[type.bodySm, { marginTop: 2 }]}>{selectedPlace.category} · {selectedPlace.area} · {selectedPlace.walk}</Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={{ fontFamily: fonts.body, fontSize: 18, color: colors.primary, fontWeight: '900' }}>{selectedPlace.score}</Text>
+                <Text style={{ fontFamily: fonts.body, fontSize: 10, color: colors.textMuted }}>fit</Text>
+              </View>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: fonts.body, fontSize: 15, lineHeight: 19, color: colors.text, fontWeight: '900' }}>
-                {selectedPlace.name}
-              </Text>
-              <Text style={[type.bodySm, { marginTop: 2 }]}>{selectedPlace.category} · {selectedPlace.area} · {selectedPlace.walk}</Text>
-            </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={{ fontFamily: fonts.body, fontSize: 18, color: colors.primary, fontWeight: '900' }}>{selectedPlace.score}</Text>
-              <Text style={{ fontFamily: fonts.body, fontSize: 10, color: colors.textMuted }}>fit</Text>
-            </View>
+            <Text style={[type.bodySm, { color: colors.text, marginTop: spacing.md }]}>{selectedPlace.insight}</Text>
+            <Text style={[type.bodySm, { marginTop: spacing.sm }]}>
+              Saved ID: {selectedPlace.id} · {categoryLabel(selectedRecord?.category)}
+            </Text>
           </View>
-          <Text style={[type.bodySm, { color: colors.text, marginTop: spacing.md }]}>{selectedPlace.insight}</Text>
-          <Text style={[type.bodySm, { marginTop: spacing.sm }]}>
-            Demo ID: {selectedPlace.id} · {categoryLabel(selectedDemoPlace?.category)}
-          </Text>
-        </View>
+        ) : (
+          <View style={{ marginTop: spacing.md, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, padding: spacing.lg }}>
+            <Text style={[type.h3, { textAlign: 'center' }]}>No saved places to map</Text>
+            <Text style={[type.bodySm, { marginTop: spacing.sm, textAlign: 'center' }]}>
+              Save {destination} places in discovery, then return to preview them here.
+            </Text>
+          </View>
+        )}
 
         <View style={{ marginTop: spacing.lg }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm }}>
             <Text style={[type.bodySm, { color: colors.text, fontWeight: '900' }]}>Route intelligence</Text>
-            <Text style={[type.bodySm, { color: colors.primary, fontWeight: '800' }]}>{MAP_PLACES.length} stops · {routeDuration}</Text>
+            <Text style={[type.bodySm, { color: colors.primary, fontWeight: '800' }]}>{mapPlaces.length} stops · {routeDuration}</Text>
           </View>
           <View style={{ gap: spacing.sm }}>
-            {INSIGHTS.map(insight => (
+            {insights.map(insight => (
               <View key={insight.title} style={{
                 minHeight: 66,
                 borderRadius: 10,
@@ -333,7 +305,7 @@ export default function MapInsightsScreen() {
           <View style={{ flex: 1 }}>
             <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.surface, fontWeight: '900' }}>Suggested route</Text>
             <Text style={{ fontFamily: fonts.body, fontSize: 12, lineHeight: 17, color: '#FFFFFFC9', marginTop: 2 }}>
-              {routeSummary}. Tap to refocus the route.
+              {routeSummary || 'Save places first'}. Tap to refocus the route.
             </Text>
           </View>
         </Pressable>
@@ -372,12 +344,13 @@ export default function MapInsightsScreen() {
             <Text style={[type.button, { color: colors.primary }]}>Vote view</Text>
           </Pressable>
           <Pressable
+            disabled={selectedIds.length === 0}
             onPress={useRoute}
             style={({ pressed }) => ({
               flex: 1.2,
               height: 54,
               borderRadius: 8,
-              backgroundColor: colors.primary,
+              backgroundColor: selectedIds.length ? colors.primary : colors.borderStrong,
               alignItems: 'center',
               justifyContent: 'center',
               flexDirection: 'row',
@@ -392,6 +365,45 @@ export default function MapInsightsScreen() {
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+function buildMapPlaces(places: Place[]): MapPlace[] {
+  return places.slice(0, MAP_POSITIONS.length).map((place, index) => ({
+    id: place.id,
+    name: place.name,
+    area: place.neighbourhood ?? place.city,
+    category: categoryLabel(place.category),
+    x: MAP_POSITIONS[index].x,
+    y: MAP_POSITIONS[index].y,
+    score: Math.max(76, 94 - index * 4),
+    walk: index === 0 ? 'Suggested start' : `Saved stop ${index + 1}`,
+    insight: place.caveat ?? place.editorialBlurb,
+    icon: categoryIcon(place.category),
+  }));
+}
+
+function buildInsights(destination: string, places: Place[]) {
+  const timedPlaces = places.filter(place => place.bestTime);
+  const areas = [...new Set(places.map(place => place.neighbourhood).filter(Boolean))];
+  return [
+    {
+      icon: 'bookmark-outline',
+      title: `${places.length} saved for ${destination}`,
+      detail: places.length ? 'Only places saved in this trip are shown on the route.' : 'Save places in discovery to create this route.',
+    },
+    {
+      icon: 'time-outline',
+      title: 'Timing notes',
+      detail: timedPlaces.length
+        ? `${timedPlaces.length} saved ${timedPlaces.length === 1 ? 'place has' : 'places have'} a preferred time.`
+        : 'No preferred-time notes are available yet.',
+    },
+    {
+      icon: 'map-outline',
+      title: 'Saved areas',
+      detail: areas.length ? areas.join(' · ') : 'Area details will appear with saved places.',
+    },
+  ];
 }
 
 function MapCanvas({
@@ -483,6 +495,19 @@ function categoryLabel(category?: PlaceCategory) {
     daytrip: 'Day trip',
     hotel: 'Hotel',
   })[category ?? 'culture'];
+}
+
+function categoryIcon(category: PlaceCategory): keyof typeof Ionicons.glyphMap {
+  const icons: Record<PlaceCategory, keyof typeof Ionicons.glyphMap> = {
+    culture: 'business-outline',
+    food: 'restaurant-outline',
+    nature: 'leaf-outline',
+    nightlife: 'moon-outline',
+    shopping: 'bag-outline',
+    daytrip: 'train-outline',
+    hotel: 'bed-outline',
+  };
+  return icons[category];
 }
 
 function MapPin({ place, index, active, onPress }: { place: MapPlace; index: number; active: boolean; onPress: () => void }) {

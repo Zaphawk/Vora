@@ -19,16 +19,35 @@ export default function PlaceDetailScreen() {
   const { legId, placeId } = useLocalSearchParams<{ legId: string; placeId: string }>();
   const router = useRouter();
   const trip = useStore(s => s.trip);
+  const placeCatalog = useStore(s => legId ? s.placesByLeg[legId] : undefined);
   const setPlaceDecision = useStore(s => s.setPlaceDecision);
   const isShortlisted = useStore(s => s.isShortlisted);
   const isSkipped = useStore(s => s.isSkipped);
   const [demoDecision, setDemoDecision] = useState<'want' | 'skip' | 'neutral'>('neutral');
   const [questionOpen, setQuestionOpen] = useState(false);
 
-  const place = useMemo(() => DEMO_PLACES.find(item => item.id === placeId) ?? DEMO_PLACES[0], [placeId]);
   const leg = trip?.legs.find(item => item.id === legId);
-  const saved = leg ? isShortlisted(leg.id, place.id) : demoDecision === 'want';
-  const skipped = leg ? isSkipped(leg.id, place.id) : demoDecision === 'skip';
+  const demoMode = !trip;
+  const place = useMemo(
+    () => demoMode
+      ? DEMO_PLACES.find(item => item.id === placeId) ?? DEMO_PLACES[0]
+      : leg ? placeCatalog?.[placeId] : undefined,
+    [demoMode, leg, placeCatalog, placeId],
+  );
+  const saved = place ? (leg ? isShortlisted(leg.id, place.id) : demoDecision === 'want') : false;
+  const skipped = place ? (leg ? isSkipped(leg.id, place.id) : demoDecision === 'skip') : false;
+
+  if (!place) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg, padding: spacing.lg }}>
+        <CircleButton icon="chevron-back" onPress={() => router.back()} />
+        <Text style={[type.h1, { marginTop: spacing.xl }]}>Place unavailable</Text>
+        <Text style={[type.bodySm, { marginTop: spacing.sm }]}>
+          This place is not in the saved {leg?.destination ?? 'trip'} catalog. Return to discovery to refresh it.
+        </Text>
+      </SafeAreaView>
+    );
+  }
 
   const decide = (decision: 'want' | 'skip' | 'neutral') => {
     if (leg) {
