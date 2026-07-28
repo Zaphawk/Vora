@@ -6,12 +6,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useStore } from '../../../src/store';
 import { api } from '../../../src/api';
 import { DEMO_PLACES, DEMO_SELECTED_IDS, DEMO_SKIPPED_IDS } from '../../../src/demoData';
-import type { ModeBlend, Place, PlaceCategory, TripLeg } from '../../../src/types';
+import { discoveryFeed, placesFromCatalog } from '../../../src/placeCatalog';
+import type { Place, PlaceCategory, TripLeg } from '../../../src/types';
 import { colors, spacing, type, fonts } from '../../../src/theme';
 
 const CATEGORIES: (PlaceCategory | 'all')[] = ['all', 'food', 'culture', 'nature', 'nightlife', 'shopping', 'daytrip', 'hotel'];
 const LABELS: Record<string, string> = { all: 'All', food: 'Food', culture: 'Culture', nature: 'Nature', nightlife: 'Nightlife', shopping: 'Shopping', daytrip: 'Day Trips', hotel: 'Hotels' };
-const DEMO_MODE: ModeBlend = { primary: 'explore', secondary: 'unwind', primaryWeight: 62 };
 
 export default function Discovery() {
   const { legId } = useLocalSearchParams<{ legId: string }>();
@@ -20,8 +20,12 @@ export default function Discovery() {
   const setPlaceDecision = useStore(s => s.setPlaceDecision);
   const isShortlisted = useStore(s => s.isShortlisted);
   const isSkipped = useStore(s => s.isSkipped);
+  const setPlacesForLeg = useStore(s => s.setPlacesForLeg);
+  const placeCatalog = useStore(s => legId ? s.placesByLeg[legId] : undefined);
   const [demoSelectedIds, setDemoSelectedIds] = useState<string[]>(DEMO_SELECTED_IDS);
   const [demoSkippedIds, setDemoSkippedIds] = useState<string[]>(DEMO_SKIPPED_IDS);
+  const realLeg = trip?.legs.find(l => l.id === legId);
+  const demoMode = !trip;
   const demoLeg: TripLeg = useMemo(() => ({
     id: legId ?? 'demo',
     destination: 'Lisbon',
@@ -31,24 +35,32 @@ export default function Discovery() {
     shortlistIds: demoSelectedIds,
     skippedIds: demoSkippedIds,
   }), [demoSelectedIds, demoSkippedIds, legId]);
-  const leg = trip?.legs.find(l => l.id === legId) ?? demoLeg;
-  const selectedIds = trip ? leg.shortlistIds : demoSelectedIds;
-  const skippedIds = trip ? leg.skippedIds : demoSkippedIds;
-  const [places, setPlaces] = useState<Place[]>(DEMO_PLACES);
+  const leg = realLeg ?? demoLeg;
+  const selectedIds = realLeg ? realLeg.shortlistIds : demoMode ? demoSelectedIds : [];
+  const skippedIds = realLeg ? realLeg.skippedIds : demoMode ? demoSkippedIds : [];
+  const storedPlaces = useMemo(() => placesFromCatalog(placeCatalog), [placeCatalog]);
+  const places = useMemo(() => discoveryFeed({
+    demoMode,
+    storedPlaces,
+    demoPlaces: DEMO_PLACES,
+  }), [demoMode, storedPlaces]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [category, setCategory] = useState<PlaceCategory | 'all'>('all');
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [nudgesOn, setNudgesOn] = useState(false);
 
   useEffect(() => {
-    const mode = trip?.mode ?? DEMO_MODE;
+    if (!trip || !realLeg) return;
+    const mode = trip.mode;
+    setLoadError(false);
     setLoading(true);
-    api.discovery({ city: leg.destination, country: leg.country, mode })
-      .then(r => setPlaces(r.places.length ? mergeDemoFirst(r.places) : DEMO_PLACES))
-      .catch(() => setPlaces(DEMO_PLACES))
+    api.discovery({ city: realLeg.destination, country: realLeg.country, mode })
+      .then(r => setPlacesForLeg(realLeg.id, r.places))
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
-  }, [leg.country, leg.destination, trip?.mode]);
+  }, [realLeg, setPlacesForLeg, trip]);
 
   const filtered = useMemo(() => {
     const byCategory = category === 'all' ? places : places.filter(p => p.category === category);
@@ -179,15 +191,21 @@ export default function Discovery() {
                 <Text style={type.bodySm}>Refreshing local picks...</Text>
               </View>
             )}
+            {loadError && places.length === 0 && (
+              <View style={{ marginTop: spacing.md, borderRadius: 9, backgroundColor: colors.amberSoft, padding: spacing.sm }}>
+                <Text style={[type.bodySm, { color: colors.text, fontWeight: '800' }]}>
+                  Could not load {leg.destination} picks. No demo places were substituted.
+                </Text>
+              </View>
+            )}
           </View>
         }
         data={filtered}
         keyExtractor={p => p.id}
         contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: 164 }}
-        renderItem={({ item, index }) => (
+        renderItem={({ item }) => (
           <PlaceCard
             place={item}
-            index={index}
             shortlisted={trip ? isShortlisted(leg.id, item.id) : demoSelectedIds.includes(item.id)}
             skipped={trip ? isSkipped(leg.id, item.id) : demoSkippedIds.includes(item.id)}
             onWant={() => decide(item.id, 'want')}
@@ -248,14 +266,13 @@ export default function Discovery() {
   );
 }
 
-function PlaceCard({ place, shortlisted, skipped, onWant, onSkip, onOpen, index }: {
+function PlaceCard({ place, shortlisted, skipped, onWant, onSkip, onOpen }: {
   place: Place;
   shortlisted: boolean;
   skipped: boolean;
   onWant: () => void;
   onSkip: () => void;
   onOpen: () => void;
-  index: number;
 }) {
   return (
     <View style={{ marginBottom: spacing.lg, opacity: skipped ? 0.64 : 1 }}>
@@ -286,7 +303,7 @@ function PlaceCard({ place, shortlisted, skipped, onWant, onSkip, onOpen, index 
           <Ionicons name={shortlisted ? 'bookmark' : 'bookmark-outline'} size={22} color={colors.primary} />
         </Pressable>
         <View style={{ position: 'absolute', left: spacing.md, right: spacing.md, bottom: spacing.md }}>
-          <Text style={[type.label, { color: colors.surface }]}>{index === 0 ? 'MIRADOURO DA GRACA' : place.name.toUpperCase()}</Text>
+          <Text style={[type.label, { color: colors.surface }]}>{place.name.toUpperCase()}</Text>
           <Text style={{ fontFamily: fonts.serif, fontSize: 24, lineHeight: 28, color: colors.surface }}>
             {place.editorialBlurb}
           </Text>
@@ -336,13 +353,4 @@ function Tab({ icon, label, active }: { icon: keyof typeof Ionicons.glyphMap; la
       <Text style={[type.bodySm, { fontSize: 11, color: active ? colors.primary : colors.textMuted }]}>{label}</Text>
     </View>
   );
-}
-
-function mergeDemoFirst(apiPlaces: Place[]) {
-  const ids = new Set<string>();
-  return [...DEMO_PLACES, ...apiPlaces].filter(place => {
-    if (ids.has(place.id)) return false;
-    ids.add(place.id);
-    return true;
-  });
 }

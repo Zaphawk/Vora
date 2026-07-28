@@ -3,9 +3,11 @@ import { ScrollView, View, Text, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { DEMO_PLACES as CATALOG_PLACES } from '../../../src/demoData';
+import { DEMO_PLACES } from '../../../src/demoData';
+import { placesFromCatalog } from '../../../src/placeCatalog';
 import { useStore } from '../../../src/store';
 import { colors, fonts, spacing, type } from '../../../src/theme';
+import type { Place } from '../../../src/types';
 
 type Vote = 'want' | 'maybe' | 'skip';
 type Filter = 'all' | 'planned' | 'winners' | 'needsVote';
@@ -116,27 +118,30 @@ const CATEGORY_LABELS: Record<string, string> = {
   hotel: 'Hotel',
 };
 
-const SHORTLIST_BY_ID = new Map(SHORTLIST_SEEDS.map(place => [place.id, place]));
-
 export default function SharedShortlistScreen() {
   const { legId } = useLocalSearchParams<{ legId: string }>();
   const router = useRouter();
   const trip = useStore(s => s.trip);
   const setPlaceDecision = useStore(s => s.setPlaceDecision);
   const storedLeg = trip?.legs.find(leg => leg.id === legId);
-  const destination = storedLeg?.destination ?? 'Lisbon';
+  const placeCatalog = useStore(s => legId ? s.placesByLeg[legId] : undefined);
+  const catalogPlaces = useMemo(
+    () => trip ? placesFromCatalog(placeCatalog) : DEMO_PLACES,
+    [placeCatalog, trip],
+  );
+  const destination = storedLeg?.destination ?? (trip ? 'Trip' : 'Lisbon');
   const [filter, setFilter] = useState<Filter>('all');
-  const [yourVotes, setYourVotes] = useState<Record<string, Vote>>({
-    'miradouro-graca': 'want',
-    manteigaria: 'want',
-  });
+  const [yourVotes, setYourVotes] = useState<Record<string, Vote>>(
+    trip ? {} : { 'miradouro-graca': 'want', manteigaria: 'want' },
+  );
 
   const shortlistPlaces = useMemo(() => {
-    if (!storedLeg) return SHORTLIST_SEEDS;
+    if (!trip) return SHORTLIST_SEEDS;
+    if (!storedLeg) return [];
     return storedLeg.shortlistIds
-      .map((placeId, index) => resolveShortlistPlace(placeId, index))
+      .map((placeId, index) => resolveShortlistPlace(placeId, index, catalogPlaces))
       .filter((place): place is ShortlistPlace => Boolean(place));
-  }, [storedLeg]);
+  }, [catalogPlaces, storedLeg, trip]);
 
   const placesWithVotes = useMemo(() => shortlistPlaces.map(place => {
     const userVote = yourVotes[place.id];
@@ -236,7 +241,9 @@ export default function SharedShortlistScreen() {
               </Text>
             </View>
             <View style={{ alignItems: 'flex-end', gap: spacing.xs }}>
-              <Text style={[type.bodySm, { color: colors.surface, fontWeight: '800' }]}>LIS-482</Text>
+              <Text style={[type.bodySm, { color: colors.surface, fontWeight: '800' }]}>
+                {destination.slice(0, 3).toUpperCase()}-482
+              </Text>
               <Text style={{ fontFamily: fonts.body, fontSize: 10, color: '#FFFFFFA8' }}>share code</Text>
             </View>
           </View>
@@ -487,11 +494,8 @@ function EmptyState({ title, body }: { title: string; body: string }) {
   );
 }
 
-function resolveShortlistPlace(placeId: string, index: number): ShortlistPlace | undefined {
-  const seeded = SHORTLIST_BY_ID.get(placeId);
-  if (seeded) return seeded;
-
-  const catalogPlace = CATALOG_PLACES.find(place => place.id === placeId);
+function resolveShortlistPlace(placeId: string, index: number, catalogPlaces: Place[]): ShortlistPlace | undefined {
+  const catalogPlace = catalogPlaces.find(place => place.id === placeId);
   if (!catalogPlace) return undefined;
 
   const fallbackVotes: Record<Vote, number>[] = [

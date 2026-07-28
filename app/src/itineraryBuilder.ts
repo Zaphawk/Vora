@@ -1,5 +1,4 @@
 import type { Itinerary, ItineraryActivity, Place } from './types';
-import { DEMO_PLACES } from './demoData';
 
 const SLOTS: ItineraryActivity['slot'][] = ['morning', 'midday', 'afternoon', 'evening'];
 
@@ -7,12 +6,12 @@ export function buildSelectedItinerary({
   destination,
   startDate,
   selectedIds,
-  places = DEMO_PLACES,
+  places,
 }: {
   destination: string;
   startDate: string;
   selectedIds: string[];
-  places?: Place[];
+  places: Place[];
 }): Itinerary {
   const selected = selectedIds
     .map(id => places.find(place => place.id === id))
